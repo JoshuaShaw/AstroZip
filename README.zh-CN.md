@@ -1,0 +1,31 @@
+# AstroZip 1.3.7 开发版
+
+C++20 天文文件命令行归档工具，支持递归压缩、解压、校验及配对清理。当前支持 FITS、SER、AVI、XISF 和 TIFF；可信的已压缩内容采用 STORE。
+
+本次任务供给和硬件CRC更新见 [1.3.7 说明](docs/Release-1.3.7.md)，默认删除策略见 [1.3.6 说明](docs/Release-1.3.6.md)，写入对照及即时删除设置见 [并行校验与写入](docs/Parallel-IO.zh-CN.md)。历史并发与规范说明见 [1.3 说明](docs/Release-1.3.md)。
+
+## Windows 构建
+
+使用 MSVC、CMake、vcpkg 和 Python。已有 VS Code 项目保留本机 .vscode 与 vcpkg.json 基线配置。执行 CMake: Configure，选择 Release，按 F7。或在开发者 PowerShell 中执行：
+
+~~~powershell
+.\build_windows.ps1 -VcpkgRoot "C:\你的vcpkg目录"
+ctest --test-dir build -C Release --output-on-failure
+~~~
+
+## 使用
+
+~~~powershell
+.\build\Release\astrozip.exe "E:\AstroZipTest" -c --keep --threads=8 --file-jobs=2 --profile
+.\build\Release\astrozip.exe "E:\AstroZipTest" -d --keep --threads=8 --file-jobs=2 --profile
+~~~
+
+默认在整批成功后统一删除源文件：压缩删除原文件，解压删除对应归档。--keep 显式保留源文件，--delete=deferred 显式选择默认的统一删除，--delete=immediate 在每个文件验证并发布成功后逐项删除，允许多个文件并发；默认按字节加权文件规模、计算线程和内存预算选择文件并发；显式 --file-jobs 优先，严格一次只处理一个文件可指定 --file-jobs=1。默认 Quick，仅抽样检查已有配对，Normal 完整摘要检查，Full 实际解码配对比较。新归档与新恢复文件仍强制完整校验。
+
+目录比较脚本位于 tools/compare_directories.ps1；并发对照脚本位于 tools/benchmark_file_jobs.ps1。脚本只在生成的测试目录工作，不修改输入目录原件。
+
+开发预览仍需对副本验证。1.3 已通过 Linux 测试，Windows 和 macOS 本轮尚未验证。
+
+压缩后的强制 Full 校验现使用共享线程池。解压可指定 --writer=stream|native，默认 stream；解压 --reader 默认 native-sequential。原生写入同样必须同步、关闭和完整回读校验后才发布输出。
+
+硬件利用对照见 [Hardware-Feed.zh-CN.md](docs/Hardware-Feed.zh-CN.md)。--profile 额外显示线程池占用、队列峰值和进程平均使用的CPU核数。--crc=portable 可用于对照校验耗时，默认auto在支持SSE4.2的x86/x64上使用CRC32C指令，其它平台保留相同结果的软件实现。

@@ -1,0 +1,13 @@
+/build/
+/stage/
+/vcpkg_installed/
+*.az
+*.tmp
+__pycache__/
+
+/.vscode/
+/license_evidence/
+/build-*/
+/AstroZip-scan-*.txt
+/directory_test_fix.txt
+*.pyc
