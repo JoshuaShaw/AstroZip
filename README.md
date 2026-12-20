@@ -1,19 +1,278 @@
-# AstroZip 1.3.7 development preview
+# AstroZip
 
-A C++20 astronomy archiver for FITS, SER, AVI, XISF and TIFF, with independent file concurrency and bounded parallel block decoding.
+Lossless, byte-preserving compression for astronomical images and recordings.
 
-See README.zh-CN.md and docs/Release-1.3.7.md for build instructions, timing semantics, validation scope and migration notes.
+**Software:** 1.3.7-dev · **Archive format:** AZ 1.2 · **Language:** C++20
 
-Use CMake with vcpkg for production builds. Configure a Release build in VS Code and run CTest. The Windows helper is build_windows.ps1. The Linux LLVM-only fallback is test_build.sh.
+[中文说明](README.zh-CN.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
---threads controls codec workers. --file-jobs controls concurrent files. --profile reports per-file service times; --progress controls periodic messages. Existing integrity and deletion behavior is retained. Archive format remains AZ 1.2.
+AstroZip recursively scans a directory and creates one `.az` archive per supported
+file. It restores the original file bytes, rather than exporting or re-encoding an
+image. Supported file families are **FITS, SER, AVI, XISF and TIFF**. Compression
+selection depends on the detected content; supported content that is already
+compressed can be stored without another compression pass. Files outside the
+supported set are skipped during directory compression.
 
-Source conventions are recorded in .clang-format, .clang-tidy, .editorconfig and docs/Code-Style.md. One project-owned C++ class or struct per header. Standard tool-mandated configuration filenames and external API identifiers retain their required spellings.
+> **Source deletion is enabled by default.** Compression deletes original files;
+> decompression deletes `.az` archives. Deletion is deferred until the conversion
+> batch succeeds. Add **`--keep`** to retain sources. The examples below use
+> `--keep` so that a first trial preserves the inputs.
 
-This development version has been tested on Linux. Native Windows and macOS validation is still required.
+## Build from source
 
-Compression's mandatory Full verification now uses the codec pool. Immediate deletion supports concurrent files and publishes ready files without FIFO blocking. Decompression supports --writer=stream|native (default stream); decompression reader defaults to native-sequential. Use tools/benchmark_writers.ps1 to compare real decompression on isolated copies.
+### Requirements
 
-Default conversions now delete their sources only after the entire batch succeeds. Compression removes originals; decompression removes archives. Use --keep to retain them. All operations default to Quick checks for existing pairs; new outputs still require mandatory Full verification. Verification-only operations do not inherit conversion deletion. Diagnostic scripts explicitly retain their test fixtures.
+- A C++20 compiler. On Windows, use Visual Studio or Build Tools with the
+  **Desktop development with C++** workload and a Windows SDK.
+- CMake 3.21 or newer. Your CMake version must also support your chosen compiler
+  and generator; newer Visual Studio releases may require a newer CMake.
+- Git and vcpkg.
+- Python 3 to run the Python-based tests. PowerShell 7 (`pwsh`) enables the
+  directory-comparison test and the supplied Windows diagnostic scripts.
 
-Automatic file concurrency now uses byte-weighted input size. Block prefetch adapts to active files, with two bounded waves to keep workers supplied. Runtime-dispatched x86 CRC32C retains portable equivalence and the AZ 1.2 format. --profile reports pool/task occupancy and process CPU seconds/effective core usage. See docs/Hardware-Feed.zh-CN.md for benchmark limits and explicit overrides.
+CMake resolves BLAKE3, Zstandard, CFITSIO, zlib and Expat through the tracked
+`vcpkg.json` manifest. Keep its dependency baseline when reproducing a build.
+The first configuration needs network access to acquire/build dependencies.
+Conda and a GPU are not required.
+
+### Windows (x64)
+
+Open a Visual Studio Developer PowerShell with the x64 build environment, or a
+VS Code terminal configured to load that environment.
+
+Clone AstroZip and enter its directory:
+
+```powershell
+git clone https://github.com/JoshuaShaw/AstroZip.git
+Set-Location AstroZip
+```
+
+If you already have a working vcpkg installation, point `VCPKG_ROOT` to it. For
+example, using a standalone installation at `C:\dev\vcpkg`:
+
+```powershell
+$env:VCPKG_ROOT = 'C:\dev\vcpkg'
+```
+
+If you do not have vcpkg, first create that parent directory and install it:
+
+```powershell
+New-Item -ItemType Directory -Path 'C:\dev' -Force | Out-Null
+git clone https://github.com/microsoft/vcpkg.git C:\dev\vcpkg
+& 'C:\dev\vcpkg\bootstrap-vcpkg.bat'
+$env:VCPKG_ROOT = 'C:\dev\vcpkg'
+```
+
+Configure, compile Release, and run the tests from the AstroZip directory:
+
+```powershell
+cmake -S . -B build -A x64 `
+    "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+    -DVCPKG_TARGET_TRIPLET=x64-windows-static `
+    -DBUILD_TESTING=ON
+
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\astrozip.exe --version
+```
+
+Run each step after the previous one succeeds. The executable is
+`build\Release\astrozip.exe`. With Python and PowerShell 7 discovered at configure
+time, Windows is expected to register eleven tests.
+
+Alternatively, the project helper performs configuration, Release build and tests:
+
+```powershell
+.\build_windows.ps1 -VcpkgRoot $env:VCPKG_ROOT
+```
+
+If a downloaded script is blocked by the local execution policy, invoke that
+trusted project script in a separate PowerShell process:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass `
+    -File .\build_windows.ps1 -VcpkgRoot $env:VCPKG_ROOT
+```
+
+In VS Code, install Microsoft's **CMake Tools** extension, configure the vcpkg
+toolchain and x64 target, run **CMake: Configure**, select the **Release** build
+variant, and run **CMake: Build** (normally **F7**). An ordinary terminal profile
+does not by itself configure the CMake extension's build environment.
+
+### Linux and macOS
+
+These are intended target platforms; treat the following as a build recipe that
+still needs validation with your compiler, architecture and vcpkg ports. Install
+CMake, Git, Python 3, Ninja and a C++20 compiler; on macOS install the Xcode Command
+Line Tools. vcpkg ports may need additional platform build tools.
+
+For a standalone vcpkg installation:
+
+```sh
+git clone https://github.com/microsoft/vcpkg.git ../vcpkg
+../vcpkg/bootstrap-vcpkg.sh
+export VCPKG_ROOT="$(cd ../vcpkg && pwd)"
+```
+
+From the AstroZip source directory, configure a separate build tree:
+
+```sh
+cmake -S . -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+    -DBUILD_TESTING=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/astrozip --version
+```
+
+Use a vcpkg target triplet appropriate to your host if automatic detection is not
+suitable. Do not reuse a Windows build tree on another platform.
+`test_build.sh` is a Linux/LLVM-specific local test fallback, not the normal
+installation path and not a portable substitute for this CMake build.
+
+## Quick start
+
+Paths may name a single file or a directory. Directory processing is recursive.
+Quote paths containing spaces.
+
+Compress while retaining originals:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" -c --keep
+```
+
+Decompress while retaining archives:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" -d --keep
+```
+
+For example, `capture.ser` becomes `capture.ser.az`; decompression restores the
+corresponding original file. If a target already exists, AstroZip treats it as a
+pair to check instead of silently overwriting it. It may ask for confirmation.
+A mismatch or other validation failure is reported.
+
+Preview a compression plan without changing files:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" -c --dry-run
+```
+
+A dry run still scans/parses inputs and may perform checks; it is not necessarily
+an instant directory listing.
+
+To use the default deferred source deletion deliberately:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" -c --delete=deferred
+.\build\Release\astrozip.exe "D:\AstroData" -d --delete=deferred
+```
+
+Use the executable path `./build/astrozip` and your native data path on Linux or
+macOS. The CLI options are the same.
+
+## Checks and deletion
+
+The `--check` selection controls verification operations and existing pairs. It
+**does not disable mandatory verification of newly produced outputs**.
+
+| Level | Behavior |
+| --- | --- |
+| `--check=quick` (default) | Structural checks and sampled digests; existing-pair differences outside the sampled regions can be missed. |
+| `--check=normal` | Reads the archive and checks its full digest and stored block integrity without decoding the payload; with a paired original, also checks its full digest. |
+| `--check=full` | Decodes all payload data and verifies the full restored digest; when an original is supplied as a pair, compares the decoded bytes with it. |
+
+A new archive undergoes mandatory Full verification. A newly restored file is
+synchronized/closed and fully read back for digest verification before it is
+published. Archives lacking the completed Full-verification flag can require
+Full verification even when a lower check level was requested.
+
+`--keep` retains conversion sources. `--delete=deferred` is the conversion default;
+`--delete=immediate` removes each source after that file's output has been verified
+and published. Immediate deletion can still process multiple files concurrently.
+`--keep` and `--delete` cannot be combined. Quick checks can prompt for confirmation
+before deleting an existing paired file based on sampled evidence.
+
+Verify archives without requesting source deletion:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" --verify --check=full
+```
+
+The explicit cleanup operations are `--clean=original` and `--clean=compressed`.
+They remove the selected side of verified pairs and skip unpaired files. Use
+`--dry-run` to inspect a cleanup plan before executing it.
+
+## Performance and diagnostics
+
+AstroZip automatically chooses codec workers and initial file concurrency using
+available CPU resources, a working-memory budget and scanned file sizes. There is
+no machine-model-specific tuning requirement and no continuous CPU-load autotuner.
+For example, with enough files/memory, 32 workers typically select four concurrent
+files for roughly 32 MiB FITS, and two for large SER files.
+
+| Option | Purpose/default |
+| --- | --- |
+| `--threads=N` | Codec worker limit; automatic if omitted and constrained by the memory budget. |
+| `--file-jobs=N` | Explicit concurrent-file limit; otherwise selected automatically after scanning. |
+| `--memory=4G` | Working-budget override; integer `M`/`G` or `MiB`/`GiB` units. This is not a hard process-RSS limit. |
+| `--profile` | Enables per-stage, thread-pool and process-CPU diagnostics; off by default. |
+| `--progress=SECONDS` | Progress interval, default 5 seconds; `0` disables periodic progress. |
+| `--reader=native-sequential` | Default decompression archive/readback backend; alternatives `stream` and `native`. |
+| `--writer=stream` | Default decompression output backend; alternative `native`. |
+| `--crc=auto` | Uses x86/x64 CRC32C hardware instructions when supported, with portable fallback. `portable` allows comparison. |
+| `--log=NEWFILE` | Writes a log to a new file; cannot be combined with `--dry-run`. |
+
+`--reader` and `--writer` are currently decompression-only options.
+A retaining diagnostic run might use:
+
+```powershell
+.\build\Release\astrozip.exe "D:\AstroData" -c --keep `
+    --threads=32 --file-jobs=4 --profile --log="D:\astrozip-compress.log"
+```
+
+The final speed uses original/restored byte volume divided by elapsed time.
+Concurrent per-stage service times can overlap and must not be added as though
+they were sequential wall time. Thread-pool occupancy is not OS CPU utilization;
+`PROFILE_CPU` reports process CPU time and mean equivalent core usage. File sizes,
+content, storage and cache state affect results; higher CPU utilization alone is
+not a compression-throughput measurement.
+
+Diagnostic helpers in `tools/` include `benchmark_hardware.ps1`,
+`benchmark_file_jobs.ps1`, `benchmark_readers.ps1`, `benchmark_writers.ps1` and
+`compare_directories.ps1`. Check each script's parameters before running it.
+
+## Status, compatibility and contributing
+
+This is a **development preview**. Linux regression testing and maintainer-run
+Windows builds/round-trip comparisons have been performed, but this is not a
+claim of complete validation across Windows, Linux and macOS or every file type.
+Run the tests on your build and try retained copies before adopting a new version.
+Non-ASCII filenames can produce an encoding warning; this release does not
+provide automatic cross-platform filename-encoding conversion.
+
+The archive format remains **AZ 1.2**; the software release number is separate.
+The format documentation is currently split across the
+[base AZ specification](docs/AstroZip-V1.0-AZ-Format-Review02.md),
+[rANS extension](docs/RANS-1.1.md) and
+[predictive extension](docs/Predictive-1.2.md).
+The base document contains historical draft wording; it is not by itself a
+complete, consolidated AZ 1.2 implementation guide.
+The [1.3.7 release notes](docs/Release-1.3.7.md) describe this version's scheduling
+and CRC changes. Some detailed historical/diagnostic documents are in Chinese;
+the build and usage instructions on this page are self-contained in English.
+
+Report reproducible issues at [GitHub Issues](https://github.com/JoshuaShaw/AstroZip/issues).
+Include the AstroZip version, OS/compiler, command, relevant log and a minimal
+shareable sample when possible. Coding conventions are in
+[docs/Code-Style.md](docs/Code-Style.md).
+
+## License
+
+AstroZip-maintained code is available under the [MIT license](LICENSE), subject to
+existing third-party rights. Preserve the
+[third-party notices](THIRD_PARTY_NOTICES.md) and included license texts, including
+the Bitshuffle acknowledgement. External dependencies retain their own licenses;
+source publication does not replace the notices required when distributing a
+linked executable.
