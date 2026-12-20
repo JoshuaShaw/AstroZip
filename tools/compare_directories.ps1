@@ -19,6 +19,48 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Load the native path resolver lazily inside the script's handled execution scope.
+function initialize_windows_path_api {
+    if ('AstroZipDirectoryCompareNative' -as [type]) {
+        return
+    }
+    Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class AstroZipDirectoryCompareNative {
+    // Expand existing filesystem paths without launching a command or following report filenames.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    public static extern uint GetLongPathNameW(string short_path, StringBuilder long_path, uint capacity);
+}
+'@
+}
+
+
+# Normalize an existing directory so short/long Windows aliases compare identically.
+function get_canonical_directory_path {
+    param([string]$directory_path)
+
+    $full_path = [IO.Path]::GetFullPath($directory_path)
+    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        initialize_windows_path_api
+        $buffer = [Text.StringBuilder]::new(32768)
+        $length = [AstroZipDirectoryCompareNative]::GetLongPathNameW(
+            $full_path, $buffer, [uint32]$buffer.Capacity)
+        if ($length -eq 0 -or $length -ge $buffer.Capacity) {
+            throw "Cannot canonicalize directory: $directory_path (Windows error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+        }
+        $full_path = $buffer.ToString()
+        if ($full_path.StartsWith('\\?\UNC\', [StringComparison]::OrdinalIgnoreCase)) {
+            $full_path = '\\' + $full_path.Substring(8)
+        } elseif ($full_path.StartsWith('\\?\', [StringComparison]::Ordinal)) {
+            $full_path = $full_path.Substring(4)
+        }
+    }
+
+    return $full_path
+}
+
 
 # Resolve an existing filesystem directory to an absolute path.
 function resolve_directory {
@@ -32,7 +74,7 @@ function resolve_directory {
         throw "Reparse points are not supported: $directory_path"
     }
 
-    return $directory_item.FullName
+    return get_canonical_directory_path $directory_item.FullName
 }
 
 
@@ -128,6 +170,11 @@ try {
 
     if ($report_path) {
         $report_path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($report_path)
+        $report_path = [IO.Path]::GetFullPath($report_path)
+        # The report does not exist yet. Canonicalize its existing parent through
+        # the same resolver as both input roots before checking containment.
+        $report_parent = resolve_directory ([IO.Path]::GetDirectoryName($report_path))
+        $report_path = [IO.Path]::Combine($report_parent, [IO.Path]::GetFileName($report_path))
         if (Test-Path -LiteralPath $report_path) {
             throw "Report already exists: $report_path"
         }

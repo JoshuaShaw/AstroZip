@@ -1,5 +1,7 @@
 """Run the PowerShell directory comparison tests when pwsh is available."""
 
+import ctypes
+from ctypes import wintypes
 import pathlib
 import shutil
 import subprocess
@@ -30,7 +32,7 @@ def main():
 
 
         # Run this isolated test suite and report failures.
-        def compare(expected, report=None):
+        def compare(expected, report=None, original_path=None, restored_path=None):
             arguments = [
                 powershell,
                 "-NoProfile",
@@ -40,9 +42,9 @@ def main():
                 "-File",
                 str(script),
                 "-original_dir",
-                str(original),
+                str(original if original_path is None else original_path),
                 "-restored_dir",
-                str(restored),
+                str(restored if restored_path is None else restored_path),
             ]
             if report is not None:
                 arguments += ["-report_path", str(report)]
@@ -74,6 +76,31 @@ def main():
         compare(1)
         (restored / ".hidden").write_bytes(b"hidden")
         compare(2, original / "bad.csv")
+        assert not (original / "bad.csv").exists(), "Report guard wrote inside original"
+        compare(2, restored / "bad.csv")
+        assert not (restored / "bad.csv").exists(), "Report guard wrote inside restored"
+        compare(2, original_path=original, restored_path=original)
+        compare(2, restored_path=original / "empty")
+        if sys.platform == "win32":
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            # Independently ask Windows for both spellings; do not duplicate the
+            # PowerShell canonicalization implementation in the test.
+            for function_name in ("GetLongPathNameW", "GetShortPathNameW"):
+                function = getattr(kernel, function_name)
+                function.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+                function.restype = wintypes.DWORD
+            long_buffer = ctypes.create_unicode_buffer(32768)
+            short_buffer = ctypes.create_unicode_buffer(32768)
+            assert kernel.GetLongPathNameW(str(original), long_buffer, len(long_buffer))
+            short_length = kernel.GetShortPathNameW(str(original), short_buffer, len(short_buffer))
+            if short_length and short_length < len(short_buffer):
+                short_original = pathlib.Path(short_buffer.value)
+                long_original = pathlib.Path(long_buffer.value)
+                compare(2, short_original / "alias-short.csv", original_path=long_original)
+                compare(2, long_original / "alias-long.csv", original_path=short_original)
+                compare(2, original_path=long_original, restored_path=short_original)
+                assert not (original / "alias-short.csv").exists()
+                assert not (original / "alias-long.csv").exists()
         compare(0)
     print("PASS directory comparison content, structure, Unicode and report guards")
 

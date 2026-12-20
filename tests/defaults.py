@@ -1,5 +1,6 @@
 """Exercise requested defaults directly, without the legacy fixture-retention helper."""
 
+import os
 import pathlib
 import random
 import struct
@@ -50,17 +51,30 @@ def main():
         (case / "broken.ser.az").unlink()
         archive.unlink()
 
+        # Deliberately change retained metadata without changing file contents.
+        # This makes the independent-compression distinction reproducible on
+        # every OS, instead of relying on macOS to assign a new birth time.
+        source_stat = source.stat()
+        os.utime(source, ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns + 1_000_000_000))
         text = run(executable, source, "-c", "--keep")
         assert "deleted: 0" in text and source.exists() and archive.exists()
+        # A new compression can retain different filesystem metadata (notably
+        # macOS birth time after restoration). Guard the archive just created,
+        # rather than requiring it to match an earlier independent compression.
+        previous_archive_bytes = archive_bytes
+        archive_bytes = archive.read_bytes()
+        assert archive_bytes != previous_archive_bytes, "Fixture must exercise changed archive metadata"
         # Byte 4096 is outside the deterministic sample ranges in this fixture.
         changed = bytearray(original)
         changed[4096] ^= 1
         source.write_bytes(changed)
         text = run(executable, source, "-c", reply="y\nn\n", expected=2)
         assert "SAMPLED " in text and "sampled deletion" in text
-        assert source.read_bytes() == changed and archive.read_bytes() == archive_bytes
+        assert source.read_bytes() == changed, "Declining deletion changed the source bytes"
+        assert archive.read_bytes() == archive_bytes, "Declining deletion changed the existing archive"
         run(executable, source, "-c", "--check=full", reply="y\n", expected=6)
         assert source.read_bytes() == changed
+        assert archive.read_bytes() == archive_bytes, "Failed Full check changed the archive"
         # Cleaning also defaults to Quick, and cancelling must retain both members.
         text = run(executable, case, "--clean=compressed", reply="n\n", expected=2)
         assert "SAMPLED " in text
