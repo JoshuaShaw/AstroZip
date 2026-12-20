@@ -1,7 +1,10 @@
 name: Build and test AstroZip
+
 on: [push, pull_request, workflow_dispatch]
+
 permissions:
   contents: read
+
 jobs:
   build:
     strategy:
@@ -15,20 +18,95 @@ jobs:
           - os: macos-latest
             triplet: arm64-osx
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out AstroZip
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
+      - name: Read the project's pinned vcpkg baseline
+        id: vcpkg-ref
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          manifest = json.loads(Path('vcpkg.json').read_text(encoding='utf-8-sig'))
+          baseline = manifest.get('builtin-baseline', '')
+          if re.fullmatch(r'[0-9a-f]{40}', baseline) is None:
+              raise SystemExit('vcpkg.json must declare a full builtin-baseline commit')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'commit={baseline}\n')
+
+      - name: Check out vcpkg with version history
+        uses: actions/checkout@v7
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ steps.vcpkg-ref.outputs.commit }}
+          path: .ci/vcpkg
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify baseline and bootstrap vcpkg
+        shell: bash
+        env:
+          BASELINE: ${{ steps.vcpkg-ref.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git -C .ci/vcpkg cat-file -e "$BASELINE:versions/baseline.json"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            ./.ci/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          else
+            ./.ci/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          fi
+
       - name: Configure
         shell: bash
         run: |
-          toolchain="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-          cmake -B build -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --config Release --parallel 2
-      - run: ctest --test-dir build -C Release --output-on-failure
-      - run: cmake --install build --prefix stage --config Release
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          toolchain="$GITHUB_WORKSPACE/.ci/vcpkg/scripts/buildsystems/vcpkg.cmake"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            cmake -S . -B build -A x64 \
+              -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+              -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+              -DBUILD_TESTING=ON
+          else
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+              -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_TESTING=ON
+          fi
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage executable
+        run: cmake --install build --prefix stage --config Release
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v7
         with:
           name: astrozip-${{ matrix.triplet }}
           path: stage/bin/
+          if-no-files-found: error
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ matrix.triplet }}
+          path: |
+            build/vcpkg-manifest-install.log
+            build/Testing/Temporary/LastTest.log
+            .ci/vcpkg/buildtrees/*/*.log
+          if-no-files-found: ignore
