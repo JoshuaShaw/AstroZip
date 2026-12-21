@@ -1,0 +1,3 @@
+#include "app_resources.h"
+
+ASTROZIP_ICON_ID ICON "astrozip.ico"

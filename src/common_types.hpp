@@ -81,3 +81,8 @@ constexpr U MEBIBYTE = 1048576, BLOCK_SIZE = 4 * MEBIBYTE;
 
 // Signal handler state shared by cancellation checkpoints.
 volatile std::sig_atomic_t g_interrupted = 0;
+
+#ifdef _WIN32
+// Borrowed per-run GUI cancellation event, read only at cooperative checkpoints.
+HANDLE g_gui_cancel_event = nullptr;
+#endif

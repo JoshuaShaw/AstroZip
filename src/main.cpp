@@ -1,5 +1,6 @@
 #include "active_files.hpp"
 #include "process_usage.hpp"
+#include "gui_cancel_event.hpp"
 
 
 // Print measured stage service times; concurrent codec service times can overlap.
@@ -610,7 +611,7 @@ int main(int argc, char **argv) {
         std::vector<Path> args(argv + 1, argv + argc);
 
         if (argc == 2 && args[0] == "--version") {
-            report("AstroZip 1.3.7-dev / AZ 1.2 predictive rANS");
+            report("AstroZip 1.4.0-dev / AZ 1.2 predictive rANS");
 
             return 0;
         }
@@ -631,8 +632,12 @@ int main(int argc, char **argv) {
             return 0;
         }
 
+#ifdef _WIN32
+        GuiCancelEvent gui_cancellation(args);
+#endif
         auto options = parse(args);
         g_force_portable_crc.store(options.portable_crc, std::memory_order_relaxed);
+        cancel();
         return execute(options);
     } catch (const Failure &e) {
         std::cerr << e.what() << "\n";

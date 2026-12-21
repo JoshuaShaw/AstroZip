@@ -2,7 +2,7 @@
 
 Lossless, byte-preserving compression for astronomical images and recordings.
 
-**Software:** 1.3.7-dev · **Archive format:** AZ 1.2 · **Language:** C++20
+**Software:** 1.4.0-dev · **Archive format:** AZ 1.2 · **Language:** C++20
 
 [中文说明](README.zh-CN.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -17,6 +17,22 @@ supported set are skipped during directory compression.
 > decompression deletes `.az` archives. Deletion is deferred until the conversion
 > batch succeeds. Add **`--keep`** to retain sources. The examples below use
 > `--keep` so that a first trial preserves the inputs.
+
+## Windows interface
+
+Windows builds now include **astrozip_gui.exe** beside **astrozip.exe**. Select or
+drag one file/directory into the window, choose compression or decompression and
+press **Start**. Directories are recursive. The GUI uses the same codec and
+verification engine as the command line. Source deletion is checked by default;
+uncheck it to retain inputs. The GUI asks before starting a deletion-enabled run.
+
+**Install right-click menus** installs a signed per-user identity package and
+Explorer extension. Windows 11 shows an AstroZip flyout in its main menu with
+four actions: open compression/decompression settings, or open and start either
+operation immediately. Local development installation creates a per-user signing
+certificate; see the guide before installing. The GUI closes for package registration.
+See the [Windows GUI guide](docs/Windows-GUI.md)
+for build, cancellation, logging and limitations.
 
 ## Build from source
 
@@ -259,7 +275,8 @@ The format documentation is currently split across the
 [predictive extension](docs/Predictive-1.2.md).
 The base document contains historical draft wording; it is not by itself a
 complete, consolidated AZ 1.2 implementation guide.
-The [1.3.7 release notes](docs/Release-1.3.7.md) describe this version's scheduling
+The [1.4.0 release notes](docs/Release-1.4.0.md) describe the Windows GUI.
+The [1.3.7 release notes](docs/Release-1.3.7.md) describe earlier scheduling
 and CRC changes. Some detailed historical/diagnostic documents are in Chinese;
 the build and usage instructions on this page are self-contained in English.
 

@@ -12,6 +12,10 @@ void check(bool good, string msg = "Integrity check failed", int code = 6) {
 // Stop at a cancellation checkpoint after a signal is received.
 void cancel() {
     check(!g_interrupted, "Interrupted", 2);
+#ifdef _WIN32
+    check(!g_gui_cancel_event || WaitForSingleObject(g_gui_cancel_event, 0) != WAIT_OBJECT_0,
+          "Interrupted", 2);
+#endif
 }
 
 

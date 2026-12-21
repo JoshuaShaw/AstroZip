@@ -1,0 +1,290 @@
+param(
+    [ValidatePattern('^\d+\.\d+\.\d+-(preview|beta|rc)\.\d+$')]
+    [string]$release_version = '1.4.0-preview.1',
+    [string]$build_dir = '',
+    [string]$vcpkg_installed_dir = ''
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+
+# Write portable UTF-8 documents without a byte-order mark.
+function write_utf8([string]$path, [string]$content) {
+    [IO.File]::WriteAllText($path, $content, [Text.UTF8Encoding]::new($false))
+}
+
+
+# Accept only native Windows x64 executables and DLLs, not accidentally selected debug/test files.
+function assert_x64_pe([string]$path) {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+        throw "Not a Windows PE binary: $path"
+    }
+    $offset = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ($offset -lt 0 -or $offset -gt $bytes.Length - 6 -or
+        [BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550 -or
+        [BitConverter]::ToUInt16($bytes, $offset + 4) -ne 0x8664) {
+        throw "Not an x64 PE binary: $path"
+    }
+}
+
+
+# Locate the actual build tool from the build cache or the current developer shell.
+function find_dumpbin([string]$cache_path) {
+    foreach ($line in Get-Content -LiteralPath $cache_path) {
+        if ($line -match '^CMAKE_(CXX_COMPILER|LINKER):FILEPATH=(.+)$') {
+            $candidate = Join-Path (Split-Path $Matches[2] -Parent) 'dumpbin.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        }
+    }
+    $command = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    throw 'dumpbin.exe was not found. Run from the Visual Studio Developer PowerShell used for the build.'
+}
+
+
+# Verify that the statically linked build needs only bundled or Windows-provided DLLs.
+function inspect_dependencies([string]$tool_path, [string]$binary_path) {
+    $output = & $tool_path /DEPENDENTS $binary_path 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Dependency inspection failed: $binary_path" }
+    $names = @($output | ForEach-Object {
+        if ([string]$_ -match '^\s*([A-Za-z0-9_.-]+\.dll)\s*$') { $Matches[1].ToLowerInvariant() }
+    } | Sort-Object -Unique)
+    if (-not $names.Count) { throw "No DLL imports found while inspecting $binary_path" }
+    $system_dlls = @('kernel32.dll','kernelbase.dll','ntdll.dll','user32.dll','gdi32.dll',
+        'gdi32full.dll','advapi32.dll','shell32.dll','ole32.dll','oleaut32.dll','combase.dll',
+        'comctl32.dll','comdlg32.dll','shlwapi.dll','shcore.dll','ws2_32.dll','rpcrt4.dll',
+        'crypt32.dll','bcrypt.dll','bcryptprimitives.dll','secur32.dll','version.dll',
+        'winmm.dll','winhttp.dll','wininet.dll','iphlpapi.dll','dnsapi.dll','normaliz.dll',
+        'uxtheme.dll','dwmapi.dll','msvcrt.dll','ucrtbase.dll','setupapi.dll','userenv.dll',
+        'profapi.dll','powrprof.dll','netapi32.dll','dbghelp.dll','imm32.dll','wtsapi32.dll')
+    foreach ($name in $names) {
+        if ($name -in $system_dlls -or $name -eq 'astrozip_shell.dll' -or
+            $name -like 'api-ms-win-*.dll' -or $name -like 'ext-ms-*.dll') { continue }
+        throw "Unbundled runtime dependency $name in $binary_path. This packaging recipe requires the x64-windows-static build."
+    }
+    return $names
+}
+
+
+# Copy a tree of approved project material while excluding private keys and build output.
+function copy_source_tree([string]$source_path, [string]$destination_path) {
+    New-Item -ItemType Directory -Path $destination_path -Force | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath $source_path -Force) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Review source reparse point before packaging: $($item.FullName)"
+        }
+        if ($item.PSIsContainer) {
+            if ($item.Name -in @('.git','.vscode','__pycache__','.venv','node_modules','license_evidence') -or
+                $item.Name -like 'build*') { continue }
+            copy_source_tree $item.FullName (Join-Path $destination_path $item.Name)
+        } else {
+            if ($item.Extension.ToLowerInvariant() -in @('.pfx','.p12','.key','.pem','.cer',
+                '.msix','.appx','.exe','.dll','.lib','.obj','.pdb','.pyc','.tmp')) { continue }
+            Copy-Item -LiteralPath $item.FullName -Destination $destination_path
+        }
+    }
+}
+
+
+# Create a ZIP with one named root, including dotfiles used by GitHub Actions.
+function create_zip([string]$directory, [string]$destination) {
+    [IO.Compression.ZipFile]::CreateFromDirectory($directory, $destination,
+        [IO.Compression.CompressionLevel]::Optimal, $true)
+    $archive = [IO.Compression.ZipFile]::OpenRead($destination)
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName -match '(?i)\.(pfx|p12|key|pem|cer|msix|appx)$') {
+                throw "Unexpected development certificate/package in ZIP: $($entry.FullName)"
+            }
+        }
+    } finally { $archive.Dispose() }
+}
+
+
+# Collect end-user files, exact installed notices, source snapshot and release checksums.
+$work_dir = $null
+try {
+    if ($env:OS -ne 'Windows_NT') { throw 'Run this script on the Windows build machine.' }
+    $project_dir = Split-Path $PSScriptRoot -Parent
+    if (-not $build_dir) { $build_dir = Join-Path $project_dir 'build' }
+    $build_dir = (Resolve-Path -LiteralPath $build_dir).Path
+    $binary_dir = Join-Path $build_dir 'Release'
+    $cache_path = Join-Path $build_dir 'CMakeCache.txt'
+    if (-not (Test-Path -LiteralPath $cache_path -PathType Leaf)) { throw 'CMakeCache.txt is missing.' }
+    $cache = Get-Content -LiteralPath $cache_path -Raw
+    if ($cache -notmatch '(?m)^VCPKG_TARGET_TRIPLET:[^=]+=x64-windows-static\s*$') {
+        throw 'This release recipe requires VCPKG_TARGET_TRIPLET=x64-windows-static.'
+    }
+    if (-not $vcpkg_installed_dir) { $vcpkg_installed_dir = Join-Path $build_dir 'vcpkg_installed' }
+    $vcpkg_installed_dir = (Resolve-Path -LiteralPath $vcpkg_installed_dir).Path
+    $share_dir = Join-Path $vcpkg_installed_dir 'x64-windows-static\share'
+    foreach ($port in @('blake3','cfitsio','expat','zlib','zstd')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $share_dir "$port\copyright") -PathType Leaf)) {
+            throw "Installed dependency notice missing: $port/copyright"
+        }
+    }
+    $required_binaries = @('astrozip.exe','astrozip_gui.exe','astrozip_shell.dll')
+    foreach ($name in $required_binaries) { assert_x64_pe (Join-Path $binary_dir $name) }
+    $cli_path = Join-Path $binary_dir 'astrozip.exe'
+    $version_output = @(& $cli_path --version 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw 'astrozip.exe --version failed.' }
+    $software_version = ($version_output -join ' ').Trim()
+    $base_version = $release_version -replace '-.*$', ''
+    if ($software_version -notmatch ('^AstroZip\s+' + [regex]::Escape($base_version) + '(?:-|\s)')) {
+        throw "Release label $release_version does not match executable: $software_version"
+    }
+    $dumpbin = find_dumpbin $cache_path
+    $dependency_report = @()
+    foreach ($name in $required_binaries) {
+        $dependencies = @(inspect_dependencies $dumpbin (Join-Path $binary_dir $name))
+        $dependency_report += "$name : $($dependencies -join ', ')"
+    }
+    $output_dir = Join-Path $build_dir 'release_packages'
+    New-Item -ItemType Directory -Path $output_dir -Force | Out-Null
+    $binary_stem = "AstroZip-$release_version-windows-x64"
+    $source_stem = "AstroZip-$release_version-source"
+    $binary_zip = Join-Path $output_dir "$binary_stem.zip"
+    $source_zip = Join-Path $output_dir "$source_stem.zip"
+    $checksum_path = Join-Path $output_dir "AstroZip-$release_version-SHA256SUMS.txt"
+    $release_notes_path = Join-Path $output_dir "AstroZip-$release_version-release-notes.md"
+    foreach ($path in @($binary_zip,$source_zip,$checksum_path,$release_notes_path)) {
+        if (Test-Path -LiteralPath $path) { throw "Output already exists; choose a new preview number or move the old output: $path" }
+    }
+    $work_dir = Join-Path $output_dir ('.staging_' + [guid]::NewGuid().ToString('N'))
+    $binary_stage = Join-Path $work_dir $binary_stem
+    $source_stage = Join-Path $work_dir $source_stem
+    New-Item -ItemType Directory -Path $binary_stage,$source_stage | Out-Null
+    foreach ($name in $required_binaries) {
+        Copy-Item -LiteralPath (Join-Path $binary_dir $name) -Destination $binary_stage
+    }
+    foreach ($name in @('install_shell.ps1','trust_shell_certificate.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $project_dir "tools\$name") -Destination $binary_stage
+    }
+    Copy-Item -LiteralPath (Join-Path $project_dir 'packaging\windows') -Destination (Join-Path $binary_stage 'shell_package') -Recurse
+    foreach ($name in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
+        Copy-Item -LiteralPath (Join-Path $project_dir $name) -Destination $binary_stage
+    }
+    Copy-Item -LiteralPath (Join-Path $project_dir 'licenses') -Destination $binary_stage -Recurse
+    $third_party_dir = Join-Path $binary_stage 'licenses\third_party'
+    New-Item -ItemType Directory -Path $third_party_dir -Force | Out-Null
+    foreach ($port_dir in Get-ChildItem -LiteralPath $share_dir -Directory) {
+        $notice_files = @(Get-ChildItem -LiteralPath $port_dir.FullName -File | Where-Object {
+            $_.Name -match '^(?i:copyright|licen[sc]e|copying|notice)(?:\..*|-.*)?$'
+        })
+        if (-not $notice_files.Count) { continue }
+        $port_destination = Join-Path $third_party_dir $port_dir.Name
+        New-Item -ItemType Directory -Path $port_destination | Out-Null
+        foreach ($notice in $notice_files) {
+            Copy-Item -LiteralPath $notice.FullName -Destination $port_destination
+        }
+    }
+    $status_path = Join-Path $vcpkg_installed_dir 'vcpkg\status'
+    if (-not (Test-Path -LiteralPath $status_path -PathType Leaf)) { throw 'Installed vcpkg version inventory is missing.' }
+    $installed_records = @((Get-Content -LiteralPath $status_path -Raw) -split '\r?\n\r?\n' | Where-Object {
+        $_ -match '(?m)^Architecture: x64-windows-static\s*$' -and $_ -match '(?m)^Status: install ok installed\s*$'
+    })
+    if (-not $installed_records.Count) { throw 'No installed x64-windows-static version records found.' }
+    write_utf8 (Join-Path $binary_stage 'DEPENDENCY-VERSIONS.txt') ($installed_records -join "`r`n`r`n")
+    write_utf8 (Join-Path $binary_stage 'RUNTIME-DEPENDENCIES.txt') ($dependency_report -join "`r`n")
+    foreach ($directory in @('src','tests','tools','docs','assets','licenses','packaging','.github')) {
+        $source = Join-Path $project_dir $directory
+        if (Test-Path -LiteralPath $source -PathType Container) {
+            copy_source_tree $source (Join-Path $source_stage $directory)
+        }
+    }
+    foreach ($item in Get-ChildItem -LiteralPath $project_dir -File -Force) {
+        if ($item.Name -in @('CMakeLists.txt','vcpkg.json','LICENSE','THIRD_PARTY_NOTICES.md',
+            '.clang-format','.clang-tidy','.editorconfig','.gitattributes','.gitignore',
+            'build_windows.ps1','build-windows.ps1','test_build.sh','test-build.sh','obsolete_files.txt') -or
+            $item.Name -match '^README(?:\.[A-Za-z-]+)?\.md$') {
+            Copy-Item -LiteralPath $item.FullName -Destination $source_stage
+        }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    create_zip $source_stage $source_zip
+    $source_hash = (Get-FileHash -LiteralPath $source_zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $source_commit = 'not recorded'
+    $source_dirty = 'unknown'
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $commit_output = & git -C $project_dir rev-parse HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $source_commit = [string]$commit_output
+            $status_output = @(& git -C $project_dir status --porcelain --untracked-files=all 2>$null)
+            $source_dirty = [string]($status_output.Count -gt 0)
+        }
+    }
+    write_utf8 (Join-Path $binary_stage 'BUILD-INFO.txt') @"
+Release label: $release_version
+Executable version: $software_version
+Architecture: Windows x64
+Git commit at packaging: $source_commit
+Working tree has changes: $source_dirty
+Source snapshot: $source_stem.zip
+Source snapshot SHA256: $source_hash
+The accompanying snapshot is the local source tree; confirm it matches the tested build before publication.
+"@
+    write_utf8 (Join-Path $binary_stage 'README-Windows.md') @"
+# AstroZip $release_version - Windows x64 preview
+
+Unzip the whole folder. Run astrozip_gui.exe for the interface or astrozip.exe for the CLI.
+No compiler, Python, Conda or Windows SDK is required for normal compression/decompression.
+Keep both EXEs together. The GUI and CLI process one file or recursively process a folder.
+
+IMPORTANT: source deletion is enabled by default. Compression removes originals after
+verification; decompression removes source .az archives. Uncheck Delete source after check
+in the GUI, or add --keep in the CLI to retain inputs. Quick checks of existing pairs are sampled.
+Close on success is checked by default; uncheck it to keep successful-run logs visible.
+
+This is an unsigned development preview, not a production-signed installer.
+Optional Install menu / Remove menu controls run the development Explorer integration scripts.
+These require Windows SDK MakeAppx/SignTool, Windows PowerShell 5.1 and a one-time administrator
+confirmation to trust a locally generated public development certificate in TrustedPeople.
+Normal GUI/CLI use does not require that step. Do not import a maintainer's development certificate.
+The optional integration is intended for developers/testers, not a finished consumer installer.
+
+To uninstall the portable app, remove the extracted folder. If Explorer integration was installed,
+use Remove menu before removing the folder. The development certificate is retained by that operation.
+
+See LICENSE, THIRD_PARTY_NOTICES.md and licenses/third_party for license material.
+Installed dependency versions and direct DLL imports are recorded in the accompanying text files.
+License collection does not replace review of the actual notices before public distribution.
+
+Source and issues: https://github.com/JoshuaShaw/AstroZip
+"@
+    create_zip $binary_stage $binary_zip
+    $checksum_lines = @($binary_zip,$source_zip) | ForEach-Object {
+        $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $([IO.Path]::GetFileName($_))"
+    }
+    write_utf8 $checksum_path (($checksum_lines -join "`r`n") + "`r`n")
+    write_utf8 $release_notes_path @"
+# AstroZip $release_version - Windows x64 preview
+
+Executable reports: $software_version. AZ archive format remains 1.2.
+Includes the Windows GUI, directory/file selection, drag and drop, automatic scheduling,
+file-count percentage, optional close-on-success, CLI and developer Explorer integration.
+
+Download $binary_stem.zip, unzip it and run astrozip_gui.exe.
+Read README-Windows.md first: source deletion is enabled by default; --keep retains CLI inputs.
+This preview is unsigned. Explorer menu integration still uses a local development signing
+workflow requiring the Windows SDK and administrator approval; ordinary GUI/CLI use does not.
+
+SHA-256 hashes are in $([IO.Path]::GetFileName($checksum_path)).
+$source_stem.zip contains the local source snapshot used for this candidate.
+
+Before publishing: commit/push the corresponding source, confirm it matches the tested binaries,
+review the bundled dependency notices, and mark the GitHub Release as a pre-release.
+"@
+    Write-Host "Created release candidate files in: $output_dir"
+    foreach ($path in @($binary_zip,$source_zip,$checksum_path,$release_notes_path)) {
+        Write-Host ([IO.Path]::GetFileName($path))
+    }
+    Write-Host "Executable: $software_version"
+    Write-Host 'No certificates, pre-signed development MSIX files or test executables were bundled.'
+    Write-Host 'Next: review the candidate, commit/push the matching source, and create a GitHub pre-release.'
+} finally {
+    if ($work_dir -and (Test-Path -LiteralPath $work_dir)) {
+        Remove-Item -LiteralPath $work_dir -Recurse -Force
+    }
+}

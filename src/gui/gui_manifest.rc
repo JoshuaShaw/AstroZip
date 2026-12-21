@@ -1,0 +1,3 @@
+// Embed the application icon and the existing DPI/package manifest.
+#include "app_icon.rc"
+1 24 "gui_manifest.xml"

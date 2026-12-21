@@ -30,3 +30,10 @@ python3 tests/parallel_io.py ./build/astrozip
 python3 tests/defaults.py ./build/astrozip
 
 python3 tests/hardware_feed.py ./build/astrozip
+
+# GUI argument helpers are portable; the actual Win32 UI tests run in Windows CTest.
+g++ -std=c++20 -Isrc/gui -Wall -Wextra -Wconversion -Werror -O2 tests/gui_vectors.cpp -o build/az_gui_vectors
+./build/az_gui_vectors
+if command -v pwsh >/dev/null 2>&1; then
+    python3 tests/test_compare_directories.py "$(command -v pwsh)"
+fi

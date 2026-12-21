@@ -1,0 +1,4 @@
+LIBRARY astrozip_shell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
