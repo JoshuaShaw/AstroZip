@@ -20,6 +20,8 @@ supported set are skipped during directory compression.
 
 ## Windows interface
 
+**Downloaded the Windows ZIP? Start with the [Windows installation and quick-start guide](README-Windows.md)** ([中文](README-Windows.zh-CN.md)). It covers menu installation/removal, the four right-click actions, moving/updating the app and default source deletion.
+
 Windows builds now include **astrozip_gui.exe** beside **astrozip.exe**. Select or
 drag one file/directory into the window, choose compression or decompression and
 press **Start**. Directories are recursive. The GUI uses the same codec and

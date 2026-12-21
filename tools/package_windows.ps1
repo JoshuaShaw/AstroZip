@@ -197,7 +197,7 @@ try {
         if ($item.Name -in @('CMakeLists.txt','vcpkg.json','LICENSE','THIRD_PARTY_NOTICES.md',
             '.clang-format','.clang-tidy','.editorconfig','.gitattributes','.gitignore',
             'build_windows.ps1','build-windows.ps1','test_build.sh','test-build.sh','obsolete_files.txt') -or
-            $item.Name -match '^README(?:\.[A-Za-z-]+)?\.md$') {
+            $item.Name -match '^README(?:[.-][A-Za-z-]+)?\.md$') {
             Copy-Item -LiteralPath $item.FullName -Destination $source_stage
         }
     }
@@ -224,34 +224,9 @@ Source snapshot: $source_stem.zip
 Source snapshot SHA256: $source_hash
 The accompanying snapshot is the local source tree; confirm it matches the tested build before publication.
 "@
-    write_utf8 (Join-Path $binary_stage 'README-Windows.md') @"
-# AstroZip $release_version - Windows x64 preview
-
-Unzip the whole folder. Run astrozip_gui.exe for the interface or astrozip.exe for the CLI.
-No compiler, Python, Conda or Windows SDK is required for normal compression/decompression.
-Keep both EXEs together. The GUI and CLI process one file or recursively process a folder.
-
-IMPORTANT: source deletion is enabled by default. Compression removes originals after
-verification; decompression removes source .az archives. Uncheck Delete source after check
-in the GUI, or add --keep in the CLI to retain inputs. Quick checks of existing pairs are sampled.
-Close on success is checked by default; uncheck it to keep successful-run logs visible.
-
-This is an unsigned development preview, not a production-signed installer.
-Optional Install menu / Remove menu controls run the development Explorer integration scripts.
-These require Windows SDK MakeAppx/SignTool, Windows PowerShell 5.1 and a one-time administrator
-confirmation to trust a locally generated public development certificate in TrustedPeople.
-Normal GUI/CLI use does not require that step. Do not import a maintainer's development certificate.
-The optional integration is intended for developers/testers, not a finished consumer installer.
-
-To uninstall the portable app, remove the extracted folder. If Explorer integration was installed,
-use Remove menu before removing the folder. The development certificate is retained by that operation.
-
-See LICENSE, THIRD_PARTY_NOTICES.md and licenses/third_party for license material.
-Installed dependency versions and direct DLL imports are recorded in the accompanying text files.
-License collection does not replace review of the actual notices before public distribution.
-
-Source and issues: https://github.com/JoshuaShaw/AstroZip
-"@
+    foreach ($guide_name in @('README-Windows.md','README-Windows.zh-CN.md')) {
+        Copy-Item -LiteralPath (Join-Path $project_dir $guide_name) -Destination $binary_stage
+    }
     create_zip $binary_stage $binary_zip
     $checksum_lines = @($binary_zip,$source_zip) | ForEach-Object {
         $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()

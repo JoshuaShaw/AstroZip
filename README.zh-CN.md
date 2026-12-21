@@ -1,5 +1,7 @@
 # AstroZip 1.4.0 开发版
 
+**下载 Windows 版本后，请先阅读 [Windows 安装与使用说明](README-Windows.zh-CN.md)**（[English](README-Windows.md)）。包含右键菜单安装／删除、四个操作、目录移动、更新卸载及默认删除源文件的说明。
+
 Windows 图形界面：编译后运行 `build\Release\astrozip_gui.exe`。支持选择或拖入文件／目录、压缩解压、进度、取消以及安装右键菜单。默认勾选删除源文件；需要保留时取消勾选。详见 [Windows 界面说明](docs/Windows-GUI.zh-CN.md)。
 
 C++20 天文文件命令行归档工具，支持递归压缩、解压、校验及配对清理。当前支持 FITS、SER、AVI、XISF 和 TIFF；可信的已压缩内容采用 STORE。
