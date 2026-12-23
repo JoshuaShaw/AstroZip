@@ -6,8 +6,8 @@
 
 1. Open [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases) and download the **windows-x64.zip** asset. The source ZIP is for building the program.
 2. Extract the entire ZIP to a permanent, writable folder, for example `D:\Applications\AstroZip`. Do not run from inside the ZIP.
-3. Double-click **astrozip_gui.exe**. Normal compression and decompression do not require a compiler, Python, Conda, the Windows SDK or administrator privileges.
-4. Keep both EXEs, `astrozip_shell.dll`, the scripts and the `shell_package` folder together. Menu registration records this actual directory.
+3. Double-click **astrozip_gui.exe**. The Qt GUI ZIP includes its runtime DLLs and plugins. Normal use does not require Qt, a compiler, Python, Conda, the Windows SDK or administrator privileges.
+4. Keep all supplied DLLs and subfolders, including `platforms`, beside the EXEs. Also keep `astrozip_shell.dll`, the scripts and the `shell_package` folder together. Menu registration records this actual directory.
 
 This preview is unsigned. Check that your download came from the project release page; a Windows publisher warning is expected for an unsigned build. Explorer integration below is a Windows 11 development feature, not a finished consumer installer.
 
@@ -99,3 +99,7 @@ From the extracted application folder, retain inputs with:
 ```
 
 Keep the included LICENSE, THIRD_PARTY_NOTICES.md and dependency license files with the application.
+
+## Building the shared GUI
+
+Developers need the shared MSVC x64 Qt SDK; Qt Creator is optional. See [README-Desktop.md](README-Desktop.md). Existing release users only extract the complete ZIP.

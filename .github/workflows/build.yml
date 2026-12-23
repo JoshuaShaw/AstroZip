@@ -28,6 +28,32 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Windows shared Qt SDK and matching source
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tools/setup_qt_windows.ps1 -qt_root "$env:RUNNER_TEMP/Qt" -include_source
+          "QT_PREFIX=$env:RUNNER_TEMP/Qt/6.8.3/msvc2022_64" >> $env:GITHUB_ENV
+
+      - name: Install Linux Qt Widgets development files
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
+
+      - name: Install macOS Qt and matching source
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt mac desktop 6.8.3 clang_64 --archives qtbase qttools -O "$RUNNER_TEMP/qt"
+          python -m aqt install-src mac desktop 6.8.3 --archives qtbase -O "$RUNNER_TEMP/qt-source"
+          echo "QT_PREFIX=$RUNNER_TEMP/qt/6.8.3/macos" >> "$GITHUB_ENV"
+          qt_source=$(find "$RUNNER_TEMP/qt-source" -type d -name qtbase -print -quit)
+          test -n "$qt_source"
+          echo "QT_BASE_SOURCE=$qt_source" >> "$GITHUB_ENV"
+
       - name: Read the project's pinned vcpkg baseline
         id: vcpkg-ref
         shell: python
@@ -75,12 +101,18 @@ jobs:
             cmake -S . -B build -A x64 \
               -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
               -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
+              -DBUILD_QT_GUI=ON -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
               -DBUILD_TESTING=ON
           else
+            desktop_options=(-DBUILD_QT_GUI=ON)
+            if [[ "$RUNNER_OS" == "macOS" ]]; then
+              desktop_options+=("-DCMAKE_PREFIX_PATH=$QT_PREFIX")
+            fi
             cmake -S . -B build -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
               -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} \
               -DCMAKE_BUILD_TYPE=Release \
+              "${desktop_options[@]}" \
               -DBUILD_TESTING=ON
           fi
 
@@ -93,11 +125,47 @@ jobs:
       - name: Stage executable
         run: cmake --install build --prefix stage --config Release
 
+      - name: Package macOS application and test relocated download
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.4.0-preview.3"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          python tools/package_macos.py --build build --version "$version" \
+            --qt-prefix "$QT_PREFIX" --qt-source "$QT_BASE_SOURCE" \
+            --triplet "${{ matrix.triplet }}"
+
+      - name: Package Windows Qt download and check relocated startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = '1.4.0-preview.3'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v','' }
+          ./tools/package_windows.ps1 -release_version $version -build_dir ./build
+
+      - name: Upload Windows download
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: AstroZip-windows-x64-download
+          path: build/release_packages/*
+          if-no-files-found: error
+
+      - name: Upload macOS download
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: AstroZip-macos-arm64-download
+          path: build/desktop_packages/*
+          if-no-files-found: error
+
       - name: Upload executable
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: astrozip-${{ matrix.triplet }}
-          path: stage/bin/
+          path: stage/
           if-no-files-found: error
 
       - name: Upload failure diagnostics

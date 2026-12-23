@@ -1,6 +1,10 @@
 # AstroZip 1.4.0 开发版
 
-**下载 Windows 版本后，请先阅读 [Windows 安装与使用说明](README-Windows.zh-CN.md)**（[English](README-Windows.md)）。包含右键菜单安装／删除、四个操作、目录移动、更新卸载及默认删除源文件的说明。
+Windows、macOS、Linux 现在共用 Qt 图形界面，见
+[桌面版说明](README-Desktop.md) 和 [中文更新说明](docs/Qt-Desktop.zh-CN.md)。
+Windows 本地可验证同一套界面。发布包自带 Qt 运行库，普通用户无需安装 Qt；开发者首次构建需配置 Qt SDK。Mac 包由 Actions 构建；Finder 右键菜单后续加入。
+
+**下载 Windows 版本后，请先阅读 [Windows 安装与使用说明](README-Windows.zh-CN.md)**（[English](README-Windows.md)）。包含右键菜单安装／删除、六个操作、目录移动、更新卸载及默认删除源文件的说明。
 
 Windows 图形界面：编译后运行 `build\Release\astrozip_gui.exe`。支持选择或拖入文件／目录、压缩解压、进度、取消以及安装右键菜单。默认勾选删除源文件；需要保留时取消勾选。详见 [Windows 界面说明](docs/Windows-GUI.zh-CN.md)。
 

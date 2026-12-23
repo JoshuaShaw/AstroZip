@@ -38,6 +38,7 @@ See docs/Source-Provenance.md for the scope and remaining limits.
 | Expat | MIT | Include applicable copyright and license text. |
 | zlib | Zlib | Preserve applicable notices; do not misrepresent source or modifications. |
 | CFITSIO | CFITSIO/NASA main license plus file-specific terms | Preserve actual package notices and review included subcomponents. |
+| Qt 6 (shared desktop GUI) | LGPL-3.0 route for Core, Gui and Widgets, plus component notices | Link shared Qt; preserve license texts, matching source and replacement rights. See README-Desktop.md and the package's Qt-NOTICE.txt. |
 
 Source references:
 https://github.com/BLAKE3-team/BLAKE3#licenses

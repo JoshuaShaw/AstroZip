@@ -6,6 +6,11 @@ Lossless, byte-preserving compression for astronomical images and recordings.
 
 [中文说明](README.zh-CN.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+The **Windows / macOS / Linux GUI now shares one Qt Widgets implementation**.
+See [README-Desktop.md](README-Desktop.md) for developer setup, runtime packaging
+and platform differences. Windows keeps the six Explorer actions; Finder menu
+integration is a later step. Desktop downloads include the required Qt runtime.
+
 AstroZip recursively scans a directory and creates one `.az` archive per supported
 file. It restores the original file bytes, rather than exporting or re-encoding an
 image. Supported file families are **FITS, SER, AVI, XISF and TIFF**. Compression
@@ -43,9 +48,10 @@ for build, cancellation, logging and limitations.
 
 - A C++20 compiler. On Windows, use Visual Studio or Build Tools with the
   **Desktop development with C++** workload and a Windows SDK.
-- CMake 3.21 or newer. Your CMake version must also support your chosen compiler
+- CMake 3.21.1 or newer. Your CMake version must also support your chosen compiler
   and generator; newer Visual Studio releases may require a newer CMake.
-- Git and vcpkg.
+- Git and vcpkg. GUI builds additionally require a shared Qt 6 SDK (Widgets and Test);
+  downloaded release users do not install Qt. See README-Desktop.md.
 - Python 3 to run the Python-based tests. PowerShell 7 (`pwsh`) enables the
   directory-comparison test and the supplied Windows diagnostic scripts.
 
@@ -82,13 +88,15 @@ git clone https://github.com/microsoft/vcpkg.git C:\dev\vcpkg
 $env:VCPKG_ROOT = 'C:\dev\vcpkg'
 ```
 
-Configure, compile Release, and run the tests from the AstroZip directory:
+For the shared GUI, first run `tools/setup_qt_windows.ps1`, then
+`tools/build_qt_windows.ps1` as described in README-Desktop.md.
+For a CLI-only build without Qt, configure and test as follows:
 
 ```powershell
 cmake -S . -B build -A x64 `
     "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
     -DVCPKG_TARGET_TRIPLET=x64-windows-static `
-    -DBUILD_TESTING=ON
+    -DBUILD_TESTING=ON -DBUILD_QT_GUI=OFF -DBUILD_WINDOWS_GUI=OFF
 
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
@@ -97,9 +105,9 @@ ctest --test-dir build -C Release --output-on-failure
 
 Run each step after the previous one succeeds. The executable is
 `build\Release\astrozip.exe`. With Python and PowerShell 7 discovered at configure
-time, Windows is expected to register eleven tests.
+time, the test count depends on the enabled frontend and tools.
 
-Alternatively, the project helper performs configuration, Release build and tests:
+The legacy `build_windows.ps1` helper now forwards to the shared Qt build helper:
 
 ```powershell
 .\build_windows.ps1 -VcpkgRoot $env:VCPKG_ROOT
@@ -137,7 +145,7 @@ From the AstroZip source directory, configure a separate build tree:
 
 ```sh
 cmake -S . -B build -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_QT_GUI=OFF \
     -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
     -DBUILD_TESTING=ON
 cmake --build build --parallel

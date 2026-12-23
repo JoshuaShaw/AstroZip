@@ -1,36 +1,8 @@
 param(
-    [Alias('VcpkgRoot')]
-    [string]$vcpkg_root = $env:VCPKG_ROOT
+    [Alias('VcpkgRoot')][string]$vcpkg_root = $env:VCPKG_ROOT,
+    [string]$qt_prefix = (Join-Path $env:LOCALAPPDATA 'AstroZip\Qt\6.8.3\msvc2022_64'),
+    [string]$build_dir = 'build-qt'
 )
-
 $ErrorActionPreference = 'Stop'
-
-if (-not $vcpkg_root) {
-    throw 'Set VCPKG_ROOT or pass -VcpkgRoot.'
-}
-
-$toolchain_file = Join-Path $vcpkg_root 'scripts/buildsystems/vcpkg.cmake'
-
-if (-not (Test-Path $toolchain_file)) {
-    throw 'vcpkg toolchain not found.'
-}
-
-Push-Location $PSScriptRoot
-
-try {
-    cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$toolchain_file" -DVCPKG_TARGET_TRIPLET=x64-windows-static -DBUILD_TESTING=ON
-    if ($LASTEXITCODE) {
-        throw 'CMake configuration failed.'
-    }
-    cmake --build build --config Release --parallel
-    if ($LASTEXITCODE) {
-        throw 'Build failed.'
-    }
-    ctest --test-dir build -C Release --output-on-failure
-    if ($LASTEXITCODE) {
-        throw 'Tests failed.'
-    }
-    Write-Host "EXE: $PSScriptRoot\build\Release\astrozip.exe"
-} finally {
-    Pop-Location
-}
+& (Join-Path $PSScriptRoot 'tools\build_qt_windows.ps1') `
+    -vcpkg_root $vcpkg_root -qt_prefix $qt_prefix -build_dir $build_dir

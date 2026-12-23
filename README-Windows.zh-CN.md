@@ -6,8 +6,8 @@
 
 1. 打开 [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases)，下载名称以 **windows-x64.zip** 结尾的附件。source.zip 是源代码，不是可直接运行的程序。
 2. 将整个 ZIP 解压到准备长期保留、允许写入的目录，例如 `D:\Applications\AstroZip`。不要在压缩包内直接运行。
-3. 双击 **astrozip_gui.exe**。普通压缩、解压不需要编译器、Python、Conda、Windows SDK 或管理员权限。
-4. 保持两个 EXE、`astrozip_shell.dll`、脚本和 `shell_package` 文件夹的相对位置。安装右键菜单时会记录这个实际目录。
+3. 双击 **astrozip_gui.exe**。Qt 界面发布包已带齐运行库，普通使用不需要安装 Qt、编译器、Python、Conda、Windows SDK 或管理员权限。
+4. 保留发布包内所有 DLL 和子目录（特别是 `platforms`），并保持两个 EXE、`astrozip_shell.dll`、脚本和 `shell_package` 文件夹的相对位置。安装右键菜单时会记录这个实际目录。
 
 当前预览版尚未进行正式发布签名，Windows 可能提示发布者未知；请确认下载来源是本项目发布页面。下面的右键菜单集成适用于 Windows 11，目前仍采用开发安装流程。
 
@@ -96,3 +96,7 @@ Get-AppxPackage -Name AstroZip.Shell
 ```
 
 请保留随附的 LICENSE、THIRD_PARTY_NOTICES.md 和依赖许可证文件。
+
+## 开发者编译 Qt 界面
+
+开发者需要 MSVC x64 版 Qt SDK，不要求安装 Qt Creator。见 [Qt Windows 快速验证](docs/Qt-Windows-Quickstart.zh-CN.md)。普通用户只需完整解压发布包。

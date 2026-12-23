@@ -1,8 +1,9 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+-(preview|beta|rc)\.\d+$')]
-    [string]$release_version = '1.4.0-preview.1',
+    [string]$release_version = '1.4.0-preview.3',
     [string]$build_dir = '',
-    [string]$vcpkg_installed_dir = ''
+    [string]$vcpkg_installed_dir = '',
+    [string]$qt_source_dir = ''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -44,7 +45,7 @@ function find_dumpbin([string]$cache_path) {
 
 
 # Verify that the statically linked build needs only bundled or Windows-provided DLLs.
-function inspect_dependencies([string]$tool_path, [string]$binary_path) {
+function inspect_dependencies([string]$tool_path, [string]$binary_path, [string]$bundle_directory = '') {
     $output = & $tool_path /DEPENDENTS $binary_path 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Dependency inspection failed: $binary_path" }
     $names = @($output | ForEach-Object {
@@ -57,11 +58,17 @@ function inspect_dependencies([string]$tool_path, [string]$binary_path) {
         'crypt32.dll','bcrypt.dll','bcryptprimitives.dll','secur32.dll','version.dll',
         'winmm.dll','winhttp.dll','wininet.dll','iphlpapi.dll','dnsapi.dll','normaliz.dll',
         'uxtheme.dll','dwmapi.dll','msvcrt.dll','ucrtbase.dll','setupapi.dll','userenv.dll',
-        'profapi.dll','powrprof.dll','netapi32.dll','dbghelp.dll','imm32.dll','wtsapi32.dll')
+        'profapi.dll','powrprof.dll','netapi32.dll','dbghelp.dll','imm32.dll','wtsapi32.dll',
+        'opengl32.dll','d3d11.dll','d3d12.dll','d3d9.dll','dxgi.dll','dwrite.dll','d2d1.dll',
+        'dcomp.dll','d3dcompiler_47.dll','msimg32.dll','wintrust.dll','imagehlp.dll','hid.dll',
+        'cfgmgr32.dll','dinput8.dll','windowscodecs.dll','propsys.dll','ncrypt.dll','mpr.dll',
+        'uiautomationcore.dll','dxcore.dll','authz.dll','netutils.dll','winspool.drv','oleacc.dll','dwmapi.dll','winhttp.dll',
+        'win32u.dll','wldap32.dll','srvcli.dll','sspicli.dll','dhcpcsvc.dll','cryptbase.dll')
     foreach ($name in $names) {
         if ($name -in $system_dlls -or $name -eq 'astrozip_shell.dll' -or
             $name -like 'api-ms-win-*.dll' -or $name -like 'ext-ms-*.dll') { continue }
-        throw "Unbundled runtime dependency $name in $binary_path. This packaging recipe requires the x64-windows-static build."
+        if ($bundle_directory -and (Test-Path -LiteralPath (Join-Path $bundle_directory $name) -PathType Leaf)) { continue }
+        throw "Unbundled runtime dependency $name in $binary_path."
     }
     return $names
 }
@@ -107,7 +114,12 @@ $work_dir = $null
 try {
     if ($env:OS -ne 'Windows_NT') { throw 'Run this script on the Windows build machine.' }
     $project_dir = Split-Path $PSScriptRoot -Parent
-    if (-not $build_dir) { $build_dir = Join-Path $project_dir 'build' }
+    if (-not $build_dir) {
+        $qt_build = Join-Path $project_dir 'build-qt'
+        $build_dir = if (Test-Path -LiteralPath (Join-Path $qt_build 'CMakeCache.txt')) {
+            $qt_build
+        } else { Join-Path $project_dir 'build' }
+    }
     $build_dir = (Resolve-Path -LiteralPath $build_dir).Path
     $binary_dir = Join-Path $build_dir 'Release'
     $cache_path = Join-Path $build_dir 'CMakeCache.txt'
@@ -137,7 +149,7 @@ try {
     $dumpbin = find_dumpbin $cache_path
     $dependency_report = @()
     foreach ($name in $required_binaries) {
-        $dependencies = @(inspect_dependencies $dumpbin (Join-Path $binary_dir $name))
+        $dependencies = @(inspect_dependencies $dumpbin (Join-Path $binary_dir $name) $binary_dir)
         $dependency_report += "$name : $($dependencies -join ', ')"
     }
     $output_dir = Join-Path $build_dir 'release_packages'
@@ -158,6 +170,82 @@ try {
     foreach ($name in $required_binaries) {
         Copy-Item -LiteralPath (Join-Path $binary_dir $name) -Destination $binary_stage
     }
+    $qt_enabled = $cache -match '(?m)^BUILD_QT_GUI:BOOL=ON\s*$'
+    if ($qt_enabled) {
+        $qt_config = [regex]::Match($cache, '(?m)^Qt6_DIR:[^=]+=(.+)$')
+        if (-not $qt_config.Success) { throw 'Qt6_DIR is missing from the selected build cache.' }
+        $qt_prefix = [IO.Path]::GetFullPath((Join-Path $qt_config.Groups[1].Value.Trim() '..\..\..'))
+        $qt_bin = Join-Path $qt_prefix 'bin'
+        $compiler_match = [regex]::Match($cache, '(?m)^CMAKE_CXX_COMPILER:[^=]+=(.+)$')
+        if (-not $compiler_match.Success) { throw 'CMAKE_CXX_COMPILER is missing.' }
+        & (Join-Path $PSScriptRoot 'deploy_qt_windows.ps1') -qt_bin $qt_bin `
+            -binary (Join-Path $binary_stage 'astrozip_gui.exe') -configuration Release `
+            -compiler $compiler_match.Groups[1].Value.Trim()
+        if (-not $qt_source_dir) { $qt_source_dir = Join-Path (Split-Path $qt_prefix -Parent) 'Src\qtbase' }
+        if (-not (Test-Path -LiteralPath $qt_source_dir -PathType Container)) {
+            throw 'Matching Qt source is missing. Run tools/setup_qt_windows.ps1 -include_source before packaging, or pass -qt_source_dir.'
+        }
+        $qt_source_dir = (Resolve-Path -LiteralPath $qt_source_dir).Path
+        $qt_version = ([string](& (Join-Path $qt_bin 'qmake.exe') -query QT_VERSION)).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $qt_version) { throw 'Qt SDK version query failed.' }
+        $source_config = Join-Path $qt_source_dir '.cmake.conf'
+        if (-not (Test-Path -LiteralPath $source_config) -or
+            (Get-Content -LiteralPath $source_config -Raw) -notmatch ('"' + [regex]::Escape($qt_version) + '"')) {
+            throw 'Provide the matching unmodified Qt base source directory for this SDK.'
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $qt_source_dir 'LICENSES\LGPL-3.0-only.txt'))) {
+            throw 'The selected Qt source has no LGPLv3 license text.'
+        }
+        $qt_source_name = "qtbase-$qt_version-source.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($qt_source_dir, (Join-Path $binary_stage $qt_source_name),
+            [IO.Compression.CompressionLevel]::Optimal, $true)
+        New-Item -ItemType Directory -Path (Join-Path $binary_stage 'licenses') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $qt_source_dir 'LICENSES') -Destination (Join-Path $binary_stage 'licenses\Qt-LICENSES') -Recurse
+        Copy-Item -LiteralPath (Join-Path $project_dir 'README-Desktop.md') -Destination $binary_stage
+        write_utf8 (Join-Path $binary_stage 'Qt-NOTICE.txt') @"
+This GUI dynamically links Qt $qt_version Core, Gui and Widgets under LGPLv3.
+Copyright (C) The Qt Company Ltd. and other contributors.
+License texts: licenses/Qt-LICENSES. Matching unmodified Qt base source and its
+third-party notices are included in $qt_source_name. See README-Desktop.md for
+rebuilding/replacing Qt. AstroZip source remains MIT licensed.
+Qt and Microsoft release CRT DLLs are deployed app-locally; no Qt installation
+or compiler is required on the user's Windows computer.
+"@
+        write_utf8 (Join-Path $binary_stage 'Microsoft-Runtime-NOTICE.txt') @"
+This download includes Microsoft Visual C++ release runtime redistributable DLLs
+from the Visual Studio Build Tools used to build the GUI. Microsoft retains all
+rights in those files; the AstroZip MIT license does not relicense them.
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+"@
+        $dependency_report = @()
+        $runtime_binaries = @(Get-ChildItem -LiteralPath $binary_stage -File -Recurse | Where-Object {
+            $_.Extension -in @('.exe','.dll')
+        })
+        foreach ($runtime_binary in $runtime_binaries) {
+            assert_x64_pe $runtime_binary.FullName
+            $dependencies = @(inspect_dependencies $dumpbin $runtime_binary.FullName $binary_stage)
+            $dependency_report += "$($runtime_binary.FullName.Substring($binary_stage.Length + 1)) : $($dependencies -join ', ')"
+        }
+        # Launch a relocated copy without Qt SDK/plugin environment overrides.
+        $saved_environment = @{}
+        foreach ($variable in @('PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','QT_QPA_PLATFORM')) {
+            $saved_environment[$variable] = [Environment]::GetEnvironmentVariable($variable, 'Process')
+        }
+        try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+            $env:QT_QPA_PLATFORM = 'offscreen'
+            $probe = Start-Process -FilePath (Join-Path $binary_stage 'astrozip_gui.exe') `
+                -ArgumentList '--self-test' -PassThru
+            if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw 'Relocated Qt GUI startup check timed out.' }
+            if ($probe.ExitCode -ne 0) { throw "Relocated Qt GUI startup check failed: $($probe.ExitCode)" }
+        } finally {
+            foreach ($variable in $saved_environment.Keys) {
+                [Environment]::SetEnvironmentVariable($variable, $saved_environment[$variable], 'Process')
+            }
+        }
+    }
     foreach ($name in @('install_shell.ps1','trust_shell_certificate.ps1')) {
         Copy-Item -LiteralPath (Join-Path $project_dir "tools\$name") -Destination $binary_stage
     }
@@ -165,7 +253,7 @@ try {
     foreach ($name in @('LICENSE','THIRD_PARTY_NOTICES.md')) {
         Copy-Item -LiteralPath (Join-Path $project_dir $name) -Destination $binary_stage
     }
-    Copy-Item -LiteralPath (Join-Path $project_dir 'licenses') -Destination $binary_stage -Recurse
+    Copy-Item -LiteralPath (Join-Path $project_dir 'licenses') -Destination $binary_stage -Recurse -Force
     $third_party_dir = Join-Path $binary_stage 'licenses\third_party'
     New-Item -ItemType Directory -Path $third_party_dir -Force | Out-Null
     foreach ($port_dir in Get-ChildItem -LiteralPath $share_dir -Directory) {
@@ -233,12 +321,17 @@ The accompanying snapshot is the local source tree; confirm it matches the teste
         "$hash  $([IO.Path]::GetFileName($_))"
     }
     write_utf8 $checksum_path (($checksum_lines -join "`r`n") + "`r`n")
+    $gui_description = if ($qt_enabled) { 'shared Qt Windows GUI' } else { 'native Windows GUI' }
+    $runtime_note = if ($qt_enabled) {
+        'The Qt GUI package includes required Qt and Microsoft release runtimes; users do not install Qt.'
+    } else { 'This native GUI build does not use Qt.' }
     write_utf8 $release_notes_path @"
 # AstroZip $release_version - Windows x64 preview
 
 Executable reports: $software_version. AZ archive format remains 1.2.
-Includes the Windows GUI, directory/file selection, drag and drop, automatic scheduling,
-file-count percentage, optional close-on-success, CLI and developer Explorer integration.
+Includes the $gui_description, directory/file selection, drag and drop, automatic scheduling,
+file-count percentage, optional close-on-success, verified cleanup, CLI and developer Explorer integration.
+$runtime_note
 
 Download $binary_stem.zip, unzip it and run astrozip_gui.exe.
 Read README-Windows.md first: source deletion is enabled by default; --keep retains CLI inputs.
@@ -256,7 +349,7 @@ review the bundled dependency notices, and mark the GitHub Release as a pre-rele
         Write-Host ([IO.Path]::GetFileName($path))
     }
     Write-Host "Executable: $software_version"
-    Write-Host 'No certificates, pre-signed development MSIX files or test executables were bundled.'
+    Write-Host 'No AstroZip signing keys, pre-signed development MSIX packages or test executables were bundled.'
     Write-Host 'Next: review the candidate, commit/push the matching source, and create a GitHub pre-release.'
 } finally {
     if ($work_dir -and (Test-Path -LiteralPath $work_dir)) {
