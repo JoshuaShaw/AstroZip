@@ -30,14 +30,55 @@ function assert_x64_pe([string]$path) {
 }
 
 
-# Locate the actual build tool from the build cache or the current developer shell.
+# Visual Studio generators may store compiler discovery only in CMakeCXXCompiler.cmake.
+function find_cmake_compiler([string]$cache_path) {
+    $cache_text = Get-Content -LiteralPath $cache_path -Raw -Encoding utf8
+    $cached = [regex]::Match($cache_text, '(?m)^CMAKE_CXX_COMPILER:[^=]+=(.+)$')
+    if ($cached.Success) {
+        $compiler_path = $cached.Groups[1].Value.Trim()
+        if (Test-Path -LiteralPath $compiler_path -PathType Leaf) { return $compiler_path }
+    }
+    $files_root = Join-Path (Split-Path $cache_path -Parent) 'CMakeFiles'
+    $version_parts = @()
+    foreach ($part in @('MAJOR','MINOR','PATCH')) {
+        $value = [regex]::Match($cache_text, ('(?m)^CMAKE_CACHE_' + $part + '_VERSION:[^=]+=(\d+)\s*$'))
+        if ($value.Success) { $version_parts += $value.Groups[1].Value }
+    }
+    $configurations = @()
+    if ($version_parts.Count -eq 3) {
+        # Do not pick stale compiler discovery left by another CMake version.
+        $configurations = @(Join-Path (Join-Path $files_root ($version_parts -join '.')) 'CMakeCXXCompiler.cmake')
+    } elseif (Test-Path -LiteralPath $files_root -PathType Container) {
+        $versions = @(Get-ChildItem -LiteralPath $files_root -Directory | Where-Object {
+            $parsed_version = $null
+            [version]::TryParse($_.Name, [ref]$parsed_version)
+        } | Sort-Object { [version]$_.Name } -Descending)
+        $configurations = @($versions | ForEach-Object { Join-Path $_.FullName 'CMakeCXXCompiler.cmake' })
+    }
+    foreach ($configuration in $configurations) {
+        if (-not (Test-Path -LiteralPath $configuration -PathType Leaf)) { continue }
+        $text = Get-Content -LiteralPath $configuration -Raw -Encoding utf8
+        $discovered = [regex]::Match($text, '(?m)^\s*set\(CMAKE_CXX_COMPILER\s+"([^"\r\n]+)"\s*\)')
+        if ($discovered.Success) {
+            $compiler_path = $discovered.Groups[1].Value.Replace('\\', '\')
+            if (Test-Path -LiteralPath $compiler_path -PathType Leaf) { return $compiler_path }
+        }
+    }
+    throw "Cannot locate the build compiler in CMakeCache.txt or CMakeFiles. Reconfigure the selected build directory: $(Split-Path $cache_path -Parent)"
+}
+
+
+# Locate the actual build tool from the cache, generated compiler discovery or developer shell.
 function find_dumpbin([string]$cache_path) {
-    foreach ($line in Get-Content -LiteralPath $cache_path) {
+    foreach ($line in Get-Content -LiteralPath $cache_path -Encoding utf8) {
         if ($line -match '^CMAKE_(CXX_COMPILER|LINKER):FILEPATH=(.+)$') {
             $candidate = Join-Path (Split-Path $Matches[2] -Parent) 'dumpbin.exe'
             if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
         }
     }
+    $compiler_path = find_cmake_compiler $cache_path
+    $candidate = Join-Path (Split-Path $compiler_path -Parent) 'dumpbin.exe'
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
     $command = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
     throw 'dumpbin.exe was not found. Run from the Visual Studio Developer PowerShell used for the build.'
@@ -124,7 +165,7 @@ try {
     $binary_dir = Join-Path $build_dir 'Release'
     $cache_path = Join-Path $build_dir 'CMakeCache.txt'
     if (-not (Test-Path -LiteralPath $cache_path -PathType Leaf)) { throw 'CMakeCache.txt is missing.' }
-    $cache = Get-Content -LiteralPath $cache_path -Raw
+    $cache = Get-Content -LiteralPath $cache_path -Raw -Encoding utf8
     if ($cache -notmatch '(?m)^VCPKG_TARGET_TRIPLET:[^=]+=x64-windows-static\s*$') {
         throw 'This release recipe requires VCPKG_TARGET_TRIPLET=x64-windows-static.'
     }
@@ -176,11 +217,10 @@ try {
         if (-not $qt_config.Success) { throw 'Qt6_DIR is missing from the selected build cache.' }
         $qt_prefix = [IO.Path]::GetFullPath((Join-Path $qt_config.Groups[1].Value.Trim() '..\..\..'))
         $qt_bin = Join-Path $qt_prefix 'bin'
-        $compiler_match = [regex]::Match($cache, '(?m)^CMAKE_CXX_COMPILER:[^=]+=(.+)$')
-        if (-not $compiler_match.Success) { throw 'CMAKE_CXX_COMPILER is missing.' }
+        $compiler_path = find_cmake_compiler $cache_path
         & (Join-Path $PSScriptRoot 'deploy_qt_windows.ps1') -qt_bin $qt_bin `
             -binary (Join-Path $binary_stage 'astrozip_gui.exe') -configuration Release `
-            -compiler $compiler_match.Groups[1].Value.Trim()
+            -compiler $compiler_path
         if (-not $qt_source_dir) { $qt_source_dir = Join-Path (Split-Path $qt_prefix -Parent) 'Src\qtbase' }
         if (-not (Test-Path -LiteralPath $qt_source_dir -PathType Container)) {
             throw 'Matching Qt source is missing. Run tools/setup_qt_windows.ps1 -include_source before packaging, or pass -qt_source_dir.'
