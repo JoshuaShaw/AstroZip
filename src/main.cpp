@@ -1,6 +1,7 @@
 #include "active_files.hpp"
 #include "process_usage.hpp"
 #include "gui_cancel_event.hpp"
+#include "cleanup_report.hpp"
 
 
 // Print measured stage service times; concurrent codec service times can overlap.
@@ -45,6 +46,7 @@ void report_profile(const Task &task) {
 
 // Scan, verify, convert and conditionally clean the authorized input set.
 int execute(Opt o) {
+    CleanupReport cleanup_report(o);
     auto started = std::chrono::steady_clock::now();
     auto cpu_started = process_cpu_seconds();
     if (o.op == UNPACK) {
@@ -79,6 +81,13 @@ int execute(Opt o) {
             ++encoding_paths;
 
         files.insert(p);
+        if (o.clean()) {
+            bool archive = lower(name(p.extension())) == ".az";
+            if ((o.op == CLEANAZ && archive) || (o.op == CLEANRAW && family(p)))
+                cleanup_report.add(p);
+            else if (!supported)
+                cleanup_report.skip(p, "Unsupported file type; not a cleanup candidate");
+        }
 
         if (lower(name(p.extension())) == ".az") {
             auto base = p;
@@ -105,6 +114,7 @@ int execute(Opt o) {
             if (link) {
                 it.disable_recursion_pending();
                 warn("Skipped link " + name(it->path()));
+                cleanup_report.skip(it->path(), "Symbolic link or reparse point skipped; subtree not scanned");
             } else if (it->is_regular_file())
                 collect(it->path());
         }
@@ -125,6 +135,8 @@ int execute(Opt o) {
               1);
     }
 
+    cleanup_report.scan_complete();
+
     if (encoding_paths)
         warn("Non-ASCII paths in " + std::to_string(encoding_paths) +
              " supported files; use matching native filename encoding.");
@@ -138,8 +150,10 @@ int execute(Opt o) {
         for (auto &[p, _] : archives)
             bases.insert(p);
         for (auto &[p, _] : raws)
-            if (!archives.count(p))
+            if (!archives.count(p)) {
                 ++orphans;
+                cleanup_report.skip(p, "Matching .az archive missing; unpaired file retained");
+            }
     }
 
     std::set<std::tuple<U, U, U>> ids;
@@ -171,9 +185,12 @@ int execute(Opt o) {
             check(o.log != base && o.log != j.az, "Log conflicts with task", 3);
 
             bool raw = exists_safe(j.raw), az = exists_safe(j.az);
+            if (o.clean() && (o.reverse() ? az : raw))
+                cleanup_report.add(o.reverse() ? j.az : j.raw);
 
             if (o.clean() && !raw) {
                 ++orphans;
+                cleanup_report.skip(j.az, "Matching original / restored file missing; unpaired archive retained");
                 continue;
             }
 
@@ -259,9 +276,21 @@ int execute(Opt o) {
 
             ++errors;
             report("ERROR ", name(base), ": ", e.what());
+            if (o.clean()) {
+                Path target = o.reverse()
+                                  ? (archives.count(base) ? archives.at(base) : Path(base).concat(".az"))
+                                  : base;
+                cleanup_report.skip(target, string("Preflight failed: ") + e.what());
+            }
         } catch (const std::exception &e) {
             ++errors;
             report("ERROR ", name(base), ": ", e.what());
+            if (o.clean()) {
+                Path target = o.reverse()
+                                  ? (archives.count(base) ? archives.at(base) : Path(base).concat(".az"))
+                                  : base;
+                cleanup_report.skip(target, string("Preflight failed: ") + e.what());
+            }
         }
     }
     if (o.file_jobs_auto && o.op <= UNPACK) {
@@ -308,9 +337,11 @@ int execute(Opt o) {
 
                 ++errors;
                 report("FAILED ", name(j.az), " ", e.what());
+                cleanup_report.skip(o.reverse() ? j.az : j.raw, string("Verification failed: ") + e.what());
             } catch (const std::exception &e) {
                 ++errors;
                 report("FAILED ", name(j.az), " ", e.what());
+                cleanup_report.skip(o.reverse() ? j.az : j.raw, string("Verification failed: ") + e.what());
             }
         }
     for (auto &j : jobs)
@@ -320,8 +351,10 @@ int execute(Opt o) {
            "  output upper bound: ", format_size(required),
            "  source bytes to remove: ", format_size(reclaim));
 
-    if (errors)
+    if (errors) {
+        cleanup_report.abort("Batch aborted because preflight or verification failed; no deletion attempted");
         return integrity_failure ? 6 : 3;
+    }
 
     bool low = false;
 
@@ -354,12 +387,17 @@ int execute(Opt o) {
     if (low)
         confirm("WARNING: space may be insufficient. Continue?");
 
-    if (o.deletes() && o.level == 0 && pairs)
-        confirm("WARNING: sampled deletion may permanently lose undetected differences. Proceed "
-                "with deletion?");
-    else if (o.clean() && pairs)
-        confirm(o.reverse() ? "Delete verified compressed files?"
-                            : "Delete verified original files?");
+    try {
+        if (o.deletes() && o.level == 0 && pairs)
+            confirm("WARNING: sampled deletion may permanently lose undetected differences. Proceed "
+                    "with deletion?");
+        else if (o.clean() && pairs)
+            confirm(o.reverse() ? "Delete verified compressed files?"
+                                : "Delete verified original files?");
+    } catch (const std::exception &error) {
+        cleanup_report.abort(string("Deletion confirmation declined or interrupted: ") + error.what());
+        throw;
+    }
 
     if (!o.log.empty()) {
         check(!files.count(o.log) && exclusive(o.log), "Log file exists or cannot be created", 5);
@@ -391,7 +429,10 @@ int execute(Opt o) {
         guard(j);
         drop.remove(src);
         ++deleted;
+        cleanup_report.deleted(src);
         report("DELETED ", name(src));
+        if (o.clean())
+            report(deleted, "/", jobs.size(), " CLEANED ", name(src));
     };
     auto issue = [&](const Task &j, const std::exception &e) {
         j.metrics->active = false;
@@ -407,6 +448,8 @@ int execute(Opt o) {
         ++errors;
         status = std::max(status, f && f->code == 6 ? 6 : 5);
         report("ERROR ", name(j.raw), ": ", e.what());
+        cleanup_report.skip(o.reverse() ? j.az : j.raw,
+                            string("Deletion / identity guard failed: ") + e.what());
     };
 
     if (o.del == 1)
@@ -587,6 +630,9 @@ int execute(Opt o) {
                    " mean_cores=", seconds > 0 ? cpu_seconds / seconds : 0.0);
         }
     }
+
+    if (errors)
+        cleanup_report.abort("Batch deletion stopped after an identity, permission or deletion failure");
 
     report("Processed: ", processed, "  deleted: ", deleted, "  errors: ", errors,
            "  warnings: ", warnings, "  input: ", format_size(input),

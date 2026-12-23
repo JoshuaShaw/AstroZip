@@ -20,7 +20,7 @@ supported set are skipped during directory compression.
 
 ## Windows interface
 
-**Downloaded the Windows ZIP? Start with the [Windows installation and quick-start guide](README-Windows.md)** ([中文](README-Windows.zh-CN.md)). It covers menu installation/removal, the four right-click actions, moving/updating the app and default source deletion.
+**Downloaded the Windows ZIP? Start with the [Windows installation and quick-start guide](README-Windows.md)** ([中文](README-Windows.zh-CN.md)). It covers menu installation/removal, the six right-click actions, moving/updating the app and default source deletion.
 
 Windows builds now include **astrozip_gui.exe** beside **astrozip.exe**. Select or
 drag one file/directory into the window, choose compression or decompression and
@@ -30,8 +30,9 @@ uncheck it to retain inputs. The GUI asks before starting a deletion-enabled run
 
 **Install right-click menus** installs a signed per-user identity package and
 Explorer extension. Windows 11 shows an AstroZip flyout in its main menu with
-four actions: open compression/decompression settings, or open and start either
-operation immediately. Local development installation creates a per-user signing
+six actions: open compression/decompression settings, open and start either
+conversion immediately, or open verified cleanup settings for archives or originals.
+Both cleanup entries wait for Start and require deletion confirmation. Local development installation creates a per-user signing
 certificate; see the guide before installing. The GUI closes for package registration.
 See the [Windows GUI guide](docs/Windows-GUI.md)
 for build, cancellation, logging and limitations.

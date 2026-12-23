@@ -9,8 +9,8 @@
 
 
 // Store Explorer input without launching a conversion before the user presses Start.
-GuiApplication::GuiApplication(HINSTANCE value, std::wstring path, bool decompress, bool start)
-    : instance(value), initial_path(std::move(path)), decompress_initial(decompress),
+GuiApplication::GuiApplication(HINSTANCE value, std::wstring path, unsigned operation, bool start)
+    : instance(value), initial_path(std::move(path)), operation_initial(operation),
       auto_start(start) {
 }
 
@@ -49,7 +49,9 @@ void GuiApplication::create_controls() {
         create_control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, OPERATION_COMBO);
     SendMessageW(operation_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Compress to .az"));
     SendMessageW(operation_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Decompress .az"));
-    SendMessageW(operation_combo, CB_SETCURSEL, decompress_initial ? 1 : 0, 0);
+    SendMessageW(operation_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Verify & delete .az files"));
+    SendMessageW(operation_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Verify & delete original files"));
+    SendMessageW(operation_combo, CB_SETCURSEL, operation_initial, 0);
     check_combo = create_control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, CHECK_COMBO);
     for (auto text : {L"Quick (samples)", L"Normal (digests)", L"Full (decode + compare)"})
         SendMessageW(check_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
@@ -109,10 +111,10 @@ void GuiApplication::layout_controls() {
     };
     move(path_edit, 12, 12, width - 136, 26);
     move(GetDlgItem(window, BROWSE_BUTTON), width - 112, 12, 100, 26);
-    move(GetDlgItem(window, 201), 12, 46, 170, 18);
-    move(GetDlgItem(window, 202), 194, 46, width - 206, 18);
-    move(operation_combo, 12, 64, 170, 180);
-    move(check_combo, 194, 64, width - 206, 180);
+    move(GetDlgItem(window, 201), 12, 46, 230, 18);
+    move(GetDlgItem(window, 202), 254, 46, width - 266, 18);
+    move(operation_combo, 12, 64, 230, 180);
+    move(check_combo, 254, 64, width - 266, 180);
     move(delete_check, 12, 100, 208, 24);
     move(delete_combo, 232, 100, width - 244, 180);
     move(GetDlgItem(window, 203), 12, 136, 58, 20);
@@ -203,9 +205,11 @@ void GuiApplication::browse_path() {
     if (!std::filesystem::is_regular_file(selected) && !std::filesystem::is_directory(selected))
         throw std::runtime_error("Choose an existing regular file or directory.");
     SetWindowTextW(path_edit, selected.c_str());
-    if (std::filesystem::is_regular_file(selected))
+    if (std::filesystem::is_regular_file(selected) &&
+        SendMessageW(operation_combo, CB_GETCURSEL, 0, 0) < 2)
         SendMessageW(operation_combo, CB_SETCURSEL,
                      _wcsicmp(selected.extension().c_str(), L".az") == 0 ? 1 : 0, 0);
+    update_operation_controls();
 }
 
 
@@ -215,10 +219,29 @@ void GuiApplication::set_running(bool value) {
     for (HWND control : option_controls)
         EnableWindow(control, !value);
     if (!value)
-        EnableWindow(delete_combo, SendMessageW(delete_check, BM_GETCHECK, 0, 0) == BST_CHECKED);
+        update_operation_controls();
     EnableWindow(start_button, !value);
     EnableWindow(cancel_button, value && !cancel_requested);
     EnableWindow(save_button, !value);
+}
+
+
+// Make cleanup explicit and require full byte comparison regardless of the conversion defaults.
+void GuiApplication::update_operation_controls() {
+    bool cleanup = SendMessageW(operation_combo, CB_GETCURSEL, 0, 0) >= 2;
+    if (cleanup)
+        SendMessageW(check_combo, CB_SETCURSEL, 2, 0);
+    EnableWindow(check_combo, !cleanup);
+    EnableWindow(delete_check, !cleanup);
+    EnableWindow(delete_combo,
+                 !cleanup && SendMessageW(delete_check, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    EnableWindow(jobs_edit, !cleanup);
+    EnableWindow(auto_close_check, TRUE);
+    if (cleanup)
+        SetWindowTextW(status_label,
+                       L"Cleanup: full pair check; unmatched files stay. Review the final log.");
+    else
+        SetWindowTextW(status_label, L"Ready. Choose a file or folder.");
 }
 
 
@@ -249,11 +272,15 @@ void GuiApplication::start_job(bool explicit_auto_start) {
     if (!std::filesystem::is_regular_file(executable))
         throw std::runtime_error("Place astrozip.exe (1.4.0 or newer) next to astrozip_gui.exe.");
     unsigned threads = read_limit(threads_edit, 1024, "thread count");
-    unsigned jobs = read_limit(jobs_edit, 64, "file job count");
-    bool decompress = SendMessageW(operation_combo, CB_GETCURSEL, 0, 0) == 1;
+    auto operation = SendMessageW(operation_combo, CB_GETCURSEL, 0, 0);
+    if (operation < 0 || operation > 3)
+        throw std::runtime_error("Choose an operation.");
+    bool cleanup = operation >= 2;
+    unsigned jobs = cleanup ? 0 : read_limit(jobs_edit, 64, "file job count");
+    bool decompress = operation == 1;
     bool deleting = SendMessageW(delete_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
     bool dry = SendMessageW(dry_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    if (deleting && !dry && !explicit_auto_start) {
+    if (!cleanup && deleting && !dry && !explicit_auto_start) {
         auto prompt = decompress
                           ? L"After successful conversion, delete the source .az archives?"
                           : L"After successful conversion, delete the original source files?";
@@ -268,23 +295,36 @@ void GuiApplication::start_job(bool explicit_auto_start) {
     std::wstring event_name = L"Local\\AstroZip.GUI." + std::wstring(guid_text);
     WinHandle next_cancel(CreateEventW(nullptr, TRUE, FALSE, event_name.c_str()));
     require_windows(static_cast<bool>(next_cancel), "CreateEventW");
+    WinHandle next_cleanup_log;
+    std::wstring next_cleanup_path;
+    if (cleanup) {
+        auto report_path = std::filesystem::temp_directory_path() /
+                    (L"AstroZip-cleanup-" + std::wstring(guid_text) + L".log");
+        next_cleanup_path = report_path.wstring();
+        next_cleanup_log.reset(CreateFileW(report_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                                           CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        require_windows(static_cast<bool>(next_cleanup_log), "Create complete cleanup log");
+    }
+    static constexpr const wchar_t *OPERATIONS[] = {
+        L" -c", L" -d", L" --clean=compressed", L" --clean=original"};
     std::wstring command = quote_windows_argument(executable.wstring()) + L" " +
                            quote_windows_argument(source.wstring()) +
-                           (decompress ? L" -d" : L" -c");
-    command += deleting
-                   ? (SendMessageW(delete_combo, CB_GETCURSEL, 0, 0) == 1 ? L" --delete=immediate"
-                                                                          : L" --delete=deferred")
-                   : L" --keep";
+                           OPERATIONS[operation];
+    if (!cleanup)
+        command += deleting
+                       ? (SendMessageW(delete_combo, CB_GETCURSEL, 0, 0) == 1
+                              ? L" --delete=immediate" : L" --delete=deferred")
+                       : L" --keep";
     // The fixed check labels map to the established CLI verification levels.
     static constexpr const wchar_t *CHECK_OPTIONS[] = {L" --check=quick", L" --check=normal",
                                                        L" --check=full"};
     auto check_index = SendMessageW(check_combo, CB_GETCURSEL, 0, 0);
     if (check_index < 0 || check_index > 2)
         throw std::runtime_error("Choose a verification level.");
-    command += CHECK_OPTIONS[check_index];
+    command += cleanup ? L" --check=full" : CHECK_OPTIONS[check_index];
     if (threads)
         command += L" --threads=" + std::to_wstring(threads);
-    if (jobs)
+    if (jobs && !cleanup)
         command += L" --file-jobs=" + std::to_wstring(jobs);
     if (dry)
         command += L" --dry-run";
@@ -341,12 +381,20 @@ void GuiApplication::start_job(bool explicit_auto_start) {
     pending_line.clear();
     cancel_requested = false;
     close_when_done = false;
-    close_after_success = !dry && SendMessageW(auto_close_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    cleanup_log = std::move(next_cleanup_log);
+    cleanup_log_path = std::move(next_cleanup_path);
+    cleanup_run = cleanup;
+    cleanup_summary = {};
+    close_after_success = !dry &&
+                          SendMessageW(auto_close_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
     result_reported = false;
     completed_files = total_files = 0;
     SetWindowTextW(log_edit, L"");
-    append_log(L"AstroZip GUI 1.4.0-dev\r\nStarting conversion. Sources follow the selected "
-               L"deletion policy.\r\n");
+    append_log(cleanup ? L"AstroZip verified cleanup: FULL pair comparison required.\r\n"
+                       : L"AstroZip GUI 1.4.0-dev\r\nStarting conversion. Sources follow the "
+                         L"selected deletion policy.\r\n");
+    if (cleanup)
+        append_log(L"Complete cleanup log: " + cleanup_log_path + L"\r\n");
     SetWindowTextW(status_label, L"Scanning / checking inputs...");
     set_progress(true);
     started = std::chrono::steady_clock::now();
@@ -376,6 +424,8 @@ void GuiApplication::set_progress(bool indeterminate, unsigned tenths) {
 
 // Interpret completed-file counts, not elapsed service times or an estimated byte-based ETA.
 void GuiApplication::process_line(const std::string &line) {
+    if (cleanup_run)
+        cleanup_summary.observe(line);
     if (line.starts_with("Tasks:")) {
         std::istringstream values(line.substr(6));
         values >> total_files;
@@ -416,6 +466,17 @@ void GuiApplication::answer_prompt(const std::string &question) {
 
 // Preserve UTF-8 across arbitrary pipe chunks and handle prompts that lack a trailing newline.
 void GuiApplication::receive_output(std::string_view bytes, bool final) {
+    if (cleanup_log && !bytes.empty()) {
+        DWORD written = 0;
+        if (!WriteFile(cleanup_log.get(), bytes.data(), static_cast<DWORD>(bytes.size()),
+                       &written, nullptr) || written != bytes.size()) {
+            cleanup_log.reset();
+            cleanup_log_path.clear();
+            append_log(L"\r\nERROR: complete cleanup log could not be written. "
+                       L"Cancelling; inspect the visible log.\r\n");
+            request_cancel();
+        }
+    }
     pending_utf8.append(bytes);
     size_t count = final ? pending_utf8.size() : gui_utf8_prefix(pending_utf8);
     if (count) {
@@ -484,6 +545,7 @@ void GuiApplication::poll_job() {
             require_windows(GetExitCodeProcess(process.get(), &code) != FALSE,
                             "GetExitCodeProcess");
             receive_output({}, true);
+            cleanup_log.reset();
             process.reset();
             input_write.reset();
             output_read.reset();
@@ -497,10 +559,21 @@ void GuiApplication::poll_job() {
                                               : L"Failed - inspect the log";
             finish += L"; exit code " + std::to_wstring(code) + L"; elapsed " +
                       std::to_wstring(static_cast<unsigned long long>(seconds)) + L" s";
+            if (cleanup_run && code == 0 && !cleanup_summary.can_close()) {
+                finish += cleanup_summary.has_count && cleanup_summary.ended
+                    ? L"; retained / unprocessed: " + std::to_wstring(cleanup_summary.retained)
+                    : L"; cleanup report incomplete - review the log";
+            }
             SetWindowTextW(status_label, finish.c_str());
             append_log(L"\r\n" + finish + L"\r\n");
             set_running(false);
-            if (close_when_done || (code == 0 && close_after_success && !cancel_requested))
+            // Restoring cleanup controls must not replace the actual completion result.
+            SetWindowTextW(status_label, finish.c_str());
+            if (!cleanup_log_path.empty())
+                append_log(L"\r\nComplete cleanup log (all retained paths): " +
+                           cleanup_log_path + L"\r\n");
+            bool complete = !cleanup_run || cleanup_summary.can_close();
+            if (close_when_done || (code == 0 && close_after_success && !cancel_requested && complete))
                 DestroyWindow(window);
         }
     } catch (...) {
@@ -645,6 +718,10 @@ LRESULT GuiApplication::handle_message(UINT message, WPARAM wparam, LPARAM lpara
                     if (!running)
                         change_shell_menu(false);
                     break;
+                case OPERATION_COMBO:
+                    if (!running && HIWORD(wparam) == CBN_SELCHANGE)
+                        update_operation_controls();
+                    break;
                 case DELETE_CHECK:
                     if (!running)
                         EnableWindow(delete_combo,
@@ -662,8 +739,10 @@ LRESULT GuiApplication::handle_message(UINT message, WPARAM wparam, LPARAM lpara
                 path.resize(size);
                 SetWindowTextW(path_edit, path.c_str());
                 auto extension = std::filesystem::path(path).extension().wstring();
-                SendMessageW(operation_combo, CB_SETCURSEL,
-                             _wcsicmp(extension.c_str(), L".az") == 0 ? 1 : 0, 0);
+                if (SendMessageW(operation_combo, CB_GETCURSEL, 0, 0) < 2)
+                    SendMessageW(operation_combo, CB_SETCURSEL,
+                                 _wcsicmp(extension.c_str(), L".az") == 0 ? 1 : 0, 0);
+                update_operation_controls();
             }
             DragFinish(drop);
             if (!running && count != 1)

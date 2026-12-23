@@ -23,6 +23,30 @@ Quick 对已有文件／归档配对进行抽样检查，不等于逐字节完�
 进度百分比按已完成文件数计算，不代表已处理字节比例或剩余时间；扫描时可能显示滚动进度条。
 **Close on success** 默认勾选，成功后自动关闭；需要查看结果或点击 **Save log...** 保存日志时，请取消勾选。出错、取消和预览完成后窗口会保留。
 
+## 清理已校验的文件配对
+
+在原来的 **Operation** 下拉框中选择：
+
+- **Verify & delete .az files**：删除压缩归档，保留对应的原文件／解压文件。
+- **Verify & delete original files**：删除原文件／解压文件，保留对应的 .az 归档。
+
+选择一个文件或文件夹，可以先勾选 **Preview only** 预览。清理固定使用
+**Full 完整解码比对**；转换时的删除源文件复选框、Quick／Normal 不控制清理。
+完成配对校验后，还需要确认删除提示。删除是永久删除，不经过回收站。
+
+没有配对的文件、不支持的文件和链接会保留。现有的整批保护逻辑保持不变：
+预检或配对校验出现错误时，整批不删除；删除前重新检查文件身份和只读状态，
+身份检查或删除失败后停止继续删除。
+
+清理遵循 **Close on success**：勾选时，成功且完整清单确认没有未处理项目才自动关闭。
+取消勾选则保留窗口。存在未处理文件、报告不完整、出错、取消或仅预览时，窗口都会保留。
+日志末尾 **CLEANUP RETAINED / NOT PROCESSED** 会列出
+所有已发现但未处理项目的完整路径和原因，取消／拒绝时也会列出。
+扫描未完成会明确标注；未访问目录中的文件无法逐个列出。
+
+程序会在 Windows 临时目录保存完整的 UTF-8 清理日志，准确路径显示在窗口日志
+开头和结尾。大目录请查看这份文件；**Save log...** 只导出窗口中保留的日志尾部。
+
 ## 安装右键菜单（可选）
 
 不安装菜单也可以使用全部普通压缩、解压功能。当前预览版的 **Install menu** 需要 **Windows PowerShell 5.1** 和 Windows SDK 中的 **MakeAppx、SignTool**。缺少工具时可以直接使用 GUI，或安装 Windows SDK（也可通过 Visual Studio Build Tools 安装）。
@@ -30,7 +54,7 @@ Quick 对已有文件／归档配对进行抽样检查，不等于逐字节完�
 1. 将程序放在最终目录，关闭其它 AstroZip 窗口。
 2. 打开 GUI，点击 **Install menu**。GUI 会关闭，随后出现 PowerShell 窗口。
 3. 首次安装可能请求 UAC 管理员确认：脚本在本机生成开发签名证书，并将其公有证书加入 **LocalMachine\TrustedPeople**。不会添加受信任的根 CA；拒绝授权则停止安装。
-4. 等待出现 **Installed: right-click a file or folder -> AstroZip -> four actions.**，才表示安装完成。PowerShell 完成后会保留窗口，此时可以关闭。
+4. 等待出现 **Installed: right-click a file or folder -> AstroZip -> six actions.**，才表示安装完成。PowerShell 完成后会保留窗口，此时可以关闭。
 5. 在资源管理器中右键一个文件或文件夹，展开 **AstroZip** 子菜单。如果资源管理器缓存了旧菜单，保存工作后注销并重新登录。
 
 | 菜单项 | 行为 |
@@ -39,6 +63,10 @@ Quick 对已有文件／归档配对进行抽样检查，不等于逐字节完�
 | Decompress... | 打开解压设置窗口，等待点击 Start。 |
 | Compress and start | 打开窗口并立即开始压缩。 |
 | Decompress and start | 打开窗口并立即开始解压。 |
+| Verify & delete .az files... | 打开删除压缩归档的清理设置，等待点击 Start。 |
+| Verify & delete original files... | 打开删除原文件／恢复文件的清理设置，等待点击 Start。 |
+
+两个删除菜单项不会自动开始。它们会选中 Full 完整校验，等待点击 Start，校验后仍需确认删除。
 
 立即开始的两项使用默认设置，包括整批成功后删除源文件；它们跳过最初的通用删除确认，但冲突等核心确认仍可能出现。需要保留源文件或修改选项时，选择前两项。每次只选择一个文件或文件夹。
 

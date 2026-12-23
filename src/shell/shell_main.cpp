@@ -5,7 +5,7 @@ HRESULT create_shell_command(unsigned action, REFIID interface_id, void **output
     if (!output)
         return E_POINTER;
     *output = nullptr;
-    if (action > 4)
+    if (action > GUI_SHELL_ACTION_COUNT)
         return E_INVALIDARG;
     auto command = new (std::nothrow) ShellCommand(action);
     if (!command)

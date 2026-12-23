@@ -23,6 +23,33 @@ Quick checks sample existing file/archive pairs; they are not a full comparison.
 The percentage counts completed files, not bytes or time remaining. Scanning can show an indeterminate bar.
 **Close on success** is checked by default; uncheck it to review the completed log or use **Save log...**. Errors, cancellation and previews leave the window open.
 
+## Clean up verified file/archive pairs
+
+The **Operation** list also offers **Verify & delete .az files** and **Verify & delete original files**.
+Choose a file or folder, select the side to delete, and optionally use **Preview only**
+first. Cleanup always performs a **Full** decode-and-compare check of each pair.
+The conversion deletion checkbox and Quick/Normal settings do not control cleanup.
+
+- **Verify & delete .az files** keeps the matching original/restored files.
+- **Verify & delete original files** keeps the matching .az archives.
+- Files without a matching counterpart are retained. Unsupported files and links
+  are not deleted.
+- The current fail-closed batch behavior is preserved: a preflight or pair
+  verification error prevents all deletion. Before deleting, file identity and
+  read-only state are rechecked; deletion stops on a guard/removal failure.
+- Confirm the CLI question after verification before any deletion occurs.
+  Deleted files are not moved to the Recycle Bin.
+- Cleanup follows **Close on success**: a successful run with a complete report and
+  zero retained items closes when checked. Uncheck it to keep the result visible.
+  Preview, cancellation, errors, missing reports or any retained items keep the
+  window open. The final **CLEANUP RETAINED / NOT PROCESSED**
+  section lists the absolute paths and reasons for files left behind, including
+  a declined/cancelled run. An incomplete scan is explicitly marked; files in
+  unvisited subfolders cannot be individually inventoried.
+- A complete UTF-8 cleanup log is saved in the Windows temporary directory.
+  Its exact path appears at the start and end of the GUI log. Use that file for
+  large inventories; **Save log...** exports only the bounded visible window log.
+
 ## Optional Windows 11 right-click menu
 
 Ordinary GUI use works without this integration. This preview's **Install menu** requires **Windows PowerShell 5.1** and Windows SDK **MakeAppx / SignTool**. If those tools are missing, use the GUI directly or install the Windows SDK (also available through Visual Studio Build Tools).
@@ -30,7 +57,7 @@ Ordinary GUI use works without this integration. This preview's **Install menu**
 1. Put the whole extracted folder in its final location and close other AstroZip windows.
 2. Open the GUI and click **Install menu**. The GUI closes and a PowerShell window opens.
 3. On first installation, approve the UAC prompt if you intend to install the integration. The script creates a local development signing certificate and trusts its public certificate in **LocalMachine\TrustedPeople**; it does not add a trusted root CA. Declining stops installation.
-4. Wait for **Installed: right-click a file or folder -> AstroZip -> four actions.** The PowerShell window stays open after completion; it can then be closed.
+4. Wait for **Installed: right-click a file or folder -> AstroZip -> six actions.** The PowerShell window stays open after completion; it can then be closed.
 5. Right-click one file or folder and expand **AstroZip**. If Explorer has cached the old menu, sign out and back in after saving your work.
 
 | Menu action | Behavior |
@@ -39,6 +66,10 @@ Ordinary GUI use works without this integration. This preview's **Install menu**
 | Decompress... | Opens decompression settings; waits for Start. |
 | Compress and start | Opens the window and starts compression immediately. |
 | Decompress and start | Opens the window and starts decompression immediately. |
+| Verify & delete .az files... | Opens archive cleanup settings; waits for Start. |
+| Verify & delete original files... | Opens original/restored-file cleanup settings; waits for Start. |
+
+The two cleanup entries never start automatically. They select Full verification and wait for Start, followed by a deletion confirmation.
 
 Immediate-start actions use the defaults, including source deletion after the successful batch. They skip the initial generic GUI deletion confirmation; conflict and other core confirmation questions can still appear. Choose the settings action when you want to keep sources or change options. Select only one file or folder per invocation.
 

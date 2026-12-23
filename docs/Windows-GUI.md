@@ -59,12 +59,16 @@ adds a root CA or exports a private key. Declining UAC stops installation.
 The original unelevated process then registers the package for the original user.
 This is a local development workflow; public releases need trusted production signing.
 
-AstroZip is a collapsed menu with four actions:
+AstroZip is a collapsed menu with six actions:
 
 - Compress...: open the configured compression window and wait for Start.
 - Decompress...: open the decompression window and wait for Start.
 - Compress and start: show the window and begin immediately.
 - Decompress and start: show the window and begin immediately.
+- Verify & delete .az files...: open archive cleanup settings and wait for Start.
+- Verify & delete original files...: open original/restored-file cleanup settings and wait for Start.
+
+Cleanup entries never auto-start; they require Full pair verification and explicit deletion confirmation.
 
 Immediate-start actions use the same defaults, including deferred source deletion
 and Quick checks of existing pairs. They skip the GUI's initial generic deletion
@@ -91,7 +95,7 @@ GUI helpers cover Windows argument quoting and UTF-8 pipe boundaries. Windows
 CTest adds GUI smoke tests for Unicode paths, compression/decompression, retained
 inputs and a declined existing-target prompt; named-event cancellation tests
 check source preservation and temporary-file cleanup. The smoke test requires
-an interactive desktop. The new shell_vectors test loads the real DLL to check flyout structure, four
+an interactive desktop. The new shell_vectors test loads the real DLL to check flyout structure, six
 actions, enumerator cloning and COM lifetime. GUI smoke tests also exercise
 automatic compression/decompression and detect overlap of the bottom controls.
 Package creation/signing, registration and Explorer rendering still need a Windows check.

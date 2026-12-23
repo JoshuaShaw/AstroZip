@@ -133,7 +133,7 @@ try {
     Get-AppxPackage -Name $package_name | Remove-AppxPackage
     Add-AppxPackage -Path $package_path -ExternalLocation $app_dir
     remove_old_menus $app_dir
-    Write-Host 'Installed: right-click a file or folder -> AstroZip -> four actions.'
+    Write-Host 'Installed: right-click a file or folder -> AstroZip -> six actions.'
     Write-Host 'If Explorer has cached the old menu, sign out and back in. Do not move the installed folder.'
 } catch {
     Write-Error $_ -ErrorAction Continue

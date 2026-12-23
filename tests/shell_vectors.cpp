@@ -12,7 +12,7 @@ void require_shell(bool valid, const char *message) {
         throw std::runtime_error(message);
 }
 
-// Load the real COM DLL and verify its four-item flyout and reference-counted lifetime.
+// Load the real COM DLL and verify its six-item flyout and reference-counted lifetime.
 int wmain(int count, wchar_t **arguments) {
     if (count != 2)
         return 1;
@@ -50,13 +50,13 @@ int wmain(int count, wchar_t **arguments) {
         IEnumExplorerCommand *enumerator = nullptr;
         require_shell(SUCCEEDED(root->EnumSubCommands(&enumerator)), "Missing submenu");
         root->Release();
-        IExplorerCommand *commands[4]{};
+        IExplorerCommand *commands[6]{};
         ULONG fetched = 0;
-        require_shell(enumerator->Next(4, commands, &fetched) == S_OK && fetched == 4,
-                      "Expected exactly four actions");
+        require_shell(enumerator->Next(6, commands, &fetched) == S_OK && fetched == 6,
+                      "Expected exactly six actions");
         const wchar_t *titles[] = {L"Compress...", L"Decompress...", L"Compress and start",
-                                   L"Decompress and start"};
-        for (unsigned index = 0; index < 4; ++index) {
+                                   L"Decompress and start", L"Verify & delete .az files...", L"Verify & delete original files..."};
+        for (unsigned index = 0; index < 6; ++index) {
             title = nullptr;
             require_shell(SUCCEEDED(commands[index]->GetTitle(nullptr, &title)) &&
                               std::wstring(title) == titles[index],
@@ -70,7 +70,7 @@ int wmain(int count, wchar_t **arguments) {
         }
         IExplorerCommand *extra = nullptr;
         require_shell(enumerator->Next(1, &extra, &fetched) == S_FALSE && fetched == 0,
-                      "Unexpected fifth item");
+                      "Unexpected seventh item");
         require_shell(enumerator->Reset() == S_OK && enumerator->Skip(2) == S_OK,
                       "Enumeration reset/skip failed");
         IEnumExplorerCommand *clone = nullptr;
@@ -88,7 +88,7 @@ int wmain(int count, wchar_t **arguments) {
         require_shell(can_unload() == S_OK, "COM module reference leak");
         FreeLibrary(module);
         CoUninitialize();
-        std::cout << "PASS Explorer flyout, four commands, COM enumeration and lifetime\n";
+        std::cout << "PASS Explorer flyout, six commands, COM enumeration and lifetime\n";
         return 0;
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

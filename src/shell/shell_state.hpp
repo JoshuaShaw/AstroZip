@@ -37,5 +37,5 @@ inline std::filesystem::path shell_gui_path() {
     return std::filesystem::path(buffer).parent_path() / L"astrozip_gui.exe";
 }
 
-// Construct a submenu action; zero is the parent and one through four are the children.
+// Construct a submenu action; zero is the parent and one through six are the children.
 HRESULT create_shell_command(unsigned action, REFIID interface_id, void **output);

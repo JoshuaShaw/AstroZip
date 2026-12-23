@@ -1,6 +1,7 @@
 #pragma once
 #include "gui_utilities.hpp"
 #include "win_handle.hpp"
+#include "gui_cleanup_summary.hpp"
 #include <chrono>
 #include <commctrl.h>
 
@@ -47,11 +48,15 @@ class GuiApplication {
     HFONT font = nullptr;
     UINT dpi = 96;
     std::vector<HWND> option_controls;
-    WinHandle process, input_write, output_read, cancel_event;
+    WinHandle process, input_write, output_read, cancel_event, cleanup_log;
+    std::wstring cleanup_log_path;
     std::string pending_utf8, pending_line;
     std::wstring initial_path;
-    bool decompress_initial = false, running = false, cancel_requested = false;
+    unsigned operation_initial = 0;
+    bool running = false, cancel_requested = false;
     bool auto_start = false;
+    bool cleanup_run = false;
+    GuiCleanupSummary cleanup_summary;
     bool close_after_success = false;
     bool close_when_done = false, prompt_active = false, polling = false, result_reported = false;
     unsigned long long completed_files = 0, total_files = 0;
@@ -73,6 +78,8 @@ class GuiApplication {
     void browse_path();
     // Lock options while a child is active, preserving access to cancellation.
     void set_running(bool value);
+    // Force full checks and disable conversion-only options for explicit cleanup.
+    void update_operation_controls();
     // Validate a user-entered numeric override, with zero meaning automatic.
     unsigned read_limit(HWND control, unsigned maximum, const char *name);
     // Start the adjacent CLI directly with redirected pipes and an explicit handle list.
@@ -100,7 +107,7 @@ class GuiApplication {
 
   public:
     // Store a source selected from Explorer without automatically starting deletion.
-    GuiApplication(HINSTANCE value, std::wstring path = {}, bool decompress = false,
+    GuiApplication(HINSTANCE value, std::wstring path = {}, unsigned operation = 0,
                    bool start = false);
     // Release font resources after the window and child process have finished.
     ~GuiApplication();

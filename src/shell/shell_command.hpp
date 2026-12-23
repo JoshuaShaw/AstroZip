@@ -1,7 +1,7 @@
 #pragma once
 #include "shell_enumerator.hpp"
 
-// Expose an AstroZip flyout or one of its four GUI-launching actions.
+// Expose an AstroZip flyout or one of its six GUI-launching actions.
 class ShellCommand final : public IExplorerCommand {
     std::atomic<ULONG> references{1};
     unsigned action = 0;
@@ -40,7 +40,8 @@ class ShellCommand final : public IExplorerCommand {
     // Supply stable user-visible names; explicit Start entries are distinct from configuration.
     HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray *, PWSTR *output) override {
         static constexpr const wchar_t *TITLES[] = {L"AstroZip", L"Compress...", L"Decompress...",
-                                                    L"Compress and start", L"Decompress and start"};
+                                                    L"Compress and start", L"Decompress and start",
+                                                    L"Verify & delete .az files...", L"Verify & delete original files..."};
         try {
             return shell_string(TITLES[action], output);
         } catch (...) {
@@ -72,7 +73,7 @@ class ShellCommand final : public IExplorerCommand {
         output->Data1 += action;
         return S_OK;
     }
-    // Keep all four actions visible and require one filesystem item per invocation.
+    // Keep all six actions visible and require one filesystem item per invocation.
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray *items, BOOL, EXPCMDSTATE *output) override {
         if (!output)
             return E_POINTER;
@@ -112,10 +113,7 @@ class ShellCommand final : public IExplorerCommand {
         try {
             auto executable = shell_gui_path();
             std::wstring command = quote_windows_argument(executable.wstring());
-            if (action >= 3)
-                command += L" --start";
-            command += (action == 2 || action == 4) ? L" --decompress " : L" --compress ";
-            command += quote_windows_argument(path);
+            command += gui_shell_arguments(action, path);
             CoTaskMemFree(path);
             path = nullptr;
             STARTUPINFOW startup{};
@@ -139,7 +137,7 @@ class ShellCommand final : public IExplorerCommand {
         *output = action ? ECF_DEFAULT : ECF_HASSUBCOMMANDS;
         return S_OK;
     }
-    // Enumerate exactly four children for the parent only.
+    // Enumerate exactly six children for the parent only.
     HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand **output) override {
         if (!output)
             return E_POINTER;

@@ -48,7 +48,9 @@ LocalMachine\TrustedPeople；首次会弹出 UAC，仅为这个操作请求管�
 拒绝 UAC 会停止安装。身份包仍由原来的非提权安装进程为当前用户注册。
 这是开发测试流程；正式发布应使用可信发布签名，避免让用户导入开发证书。
 
-右键菜单显示一个折叠的 AstroZip，展开固定四项：
+右键菜单显示一个折叠的 AstroZip，展开固定六项：
+
+另新增 Verify & delete .az files... 与 Verify & delete original files...，分别打开删除压缩归档、删除原文件／恢复文件的清理设置；两项都等待 Start，固定 Full 校验并要求确认删除。原四项如下：
 
 - Compress...：打开压缩窗口，等待点击 Start。
 - Decompress...：打开解压窗口，等待点击 Start。
@@ -72,5 +74,5 @@ Explorer 可能缓存旧菜单，如没有刷新，可注销再登录。
 
 本次开发已做界面的 Windows 交叉编译、链接及 Linux 回归。新增 Windows 测试覆盖
 窗口压缩解压、中文路径、保留输入、拒绝确认、取消和临时文件清理，仍需在 Windows
-实际执行；窗口测试需要交互桌面。新增 shell_vectors 检查真实 DLL 的四项折叠菜单与 COM 生命周期；gui_smoke 也覆盖自动开始和底部重叠检查。
+实际执行；窗口测试需要交互桌面。新增 shell_vectors 检查真实 DLL 的六项折叠菜单与 COM 生命周期；gui_smoke 也覆盖自动开始和底部重叠检查。
 身份包打包签名、安装移除与 Explorer 一级菜单的实际显示仍需 Windows 验证。

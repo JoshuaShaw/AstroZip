@@ -29,6 +29,8 @@ python3 tests/parallel_io.py ./build/astrozip
 
 python3 tests/defaults.py ./build/astrozip
 
+python3 tests/cleanup.py ./build/astrozip
+
 python3 tests/hardware_feed.py ./build/astrozip
 
 # GUI argument helpers are portable; the actual Win32 UI tests run in Windows CTest.

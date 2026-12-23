@@ -1,7 +1,7 @@
 #pragma once
 #include "shell_state.hpp"
 
-// Enumerate the four fixed actions without loading files or executing conversions.
+// Enumerate the six fixed actions without loading files or executing conversions.
 class ShellEnumerator final : public IEnumExplorerCommand {
     std::atomic<ULONG> references{1};
     ULONG position = 0;
@@ -45,7 +45,7 @@ class ShellEnumerator final : public IEnumExplorerCommand {
         ULONG count = 0;
         if (fetched)
             *fetched = 0;
-        while (count < requested && position < 4) {
+        while (count < requested && position < GUI_SHELL_ACTION_COUNT) {
             HRESULT result = create_shell_command(position + 1, IID_IExplorerCommand,
                                                   reinterpret_cast<void **>(&items[count]));
             if (FAILED(result)) {
@@ -62,7 +62,7 @@ class ShellEnumerator final : public IEnumExplorerCommand {
     }
     // Advance without constructing unused command objects.
     HRESULT STDMETHODCALLTYPE Skip(ULONG count) override {
-        ULONG remaining = 4 - position;
+        ULONG remaining = GUI_SHELL_ACTION_COUNT - position;
         position += count < remaining ? count : remaining;
         return count <= remaining ? S_OK : S_FALSE;
     }

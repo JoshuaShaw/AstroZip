@@ -1,4 +1,5 @@
 #include "gui_command_line.hpp"
+#include "gui_cleanup_summary.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -41,6 +42,72 @@ int main() {
                 throw std::runtime_error("Windows Shell32 argument round trip failed");
         }
 #endif
+        const std::wstring INPUT_PATH = L"D:\\中文 目录\\sample.ser";
+        const std::vector<std::wstring> OPTIONS = {
+            L"--compress", L"--decompress", L"--compress", L"--decompress",
+            L"--clean=compressed", L"--clean=original"};
+        const unsigned OPERATIONS[] = {0, 1, 0, 1, 2, 3};
+        for (unsigned action = 1; action <= GUI_SHELL_ACTION_COUNT; ++action) {
+            bool start = action == 3 || action == 4;
+            std::vector<std::wstring> values;
+            if (start)
+                values.push_back(L"--start");
+            values.push_back(OPTIONS[action - 1]);
+            values.push_back(INPUT_PATH);
+            auto parsed = gui_parse_arguments(values);
+            if (parsed.path != INPUT_PATH || parsed.operation != OPERATIONS[action - 1] ||
+                parsed.auto_start != start)
+                throw std::runtime_error("Explorer operation / start mapping mismatch");
+            auto arguments = gui_shell_arguments(action, INPUT_PATH);
+            if (arguments.find(L"--start") != std::wstring::npos && !start)
+                throw std::runtime_error("Cleanup or settings action must not auto-start");
+#ifdef _WIN32
+            auto command = std::wstring(L"astrozip_gui.exe") + arguments;
+            int count = 0;
+            auto argv = CommandLineToArgvW(command.c_str(), &count);
+            if (!argv)
+                throw std::runtime_error("Cannot parse Explorer launch command");
+            std::vector<std::wstring> actual(argv + 1, argv + count);
+            LocalFree(argv);
+            auto shell_parsed = gui_parse_arguments(actual);
+            if (shell_parsed.path != INPUT_PATH || shell_parsed.operation != parsed.operation ||
+                shell_parsed.auto_start != start)
+                throw std::runtime_error("Actual Explorer command round trip failed");
+#endif
+        }
+        for (auto cleanup : {L"--clean=compressed", L"--clean=original"}) {
+            bool rejected = false;
+            try {
+                (void)gui_parse_arguments({L"--start", cleanup, INPUT_PATH});
+            } catch (const std::runtime_error &) {
+                rejected = true;
+            }
+            if (!rejected)
+                throw std::runtime_error("Automatic cleanup launch must be rejected");
+        }
+        if (gui_parse_arguments({L"image.AZ"}).operation != 1 ||
+            gui_parse_arguments({}).operation != 0)
+            throw std::runtime_error("Default GUI launch changed");
+        GuiCleanupSummary summary;
+        if (summary.can_close())
+            throw std::runtime_error("Missing cleanup summary must keep the window");
+        summary.observe("CLEANUP_RETAINED: 0");
+        if (summary.can_close())
+            throw std::runtime_error("Incomplete cleanup summary must keep the window");
+        summary.observe("=== END CLEANUP RETAINED LIST ===");
+        if (!summary.can_close())
+            throw std::runtime_error("Complete zero-retained summary should permit close");
+        summary.observe("CLEANUP_RETAINED: 1\r");
+        summary.observe("=== END CLEANUP RETAINED LIST ===\r");
+        if (summary.can_close())
+            throw std::runtime_error("Retained files must keep the window");
+        for (auto malformed : {"CLEANUP_RETAINED: -1", "CLEANUP_RETAINED: 0junk",
+                               "CLEANUP_RETAINED: ", "CLEANUP_RETAINED: 18446744073709551616"}) {
+            summary.observe(malformed);
+            summary.observe("=== END CLEANUP RETAINED LIST ===");
+            if (summary.can_close())
+                throw std::runtime_error("Malformed cleanup count must keep the window");
+        }
         const std::string UTF8_TEXT = "A\xe4\xb8\xad\xe6\x96\x87\xf0\x9f\x94\xadZ";
         if (gui_utf8_prefix("\xe4") != 0 || gui_utf8_prefix("\xe4\xb8") != 0 ||
             gui_utf8_prefix("\xe4\xb8\xad") != 3 || gui_utf8_prefix("ASCII") != 5)

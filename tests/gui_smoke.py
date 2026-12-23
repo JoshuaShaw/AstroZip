@@ -18,6 +18,7 @@ CB_SETCURSEL = 0x014E
 PATH_EDIT = 101
 OPERATION_COMBO = 104
 DELETE_CHECK = 106
+DRY_CHECK = 111
 START_BUTTON = 112
 STATUS_LABEL = 118
 PERCENT_LABEL = 120
@@ -173,6 +174,78 @@ def main():
             assert (restored / source.name).read_bytes() == data
             assert copied_archive.read_bytes() == archive_bytes
             assert not list(root.rglob(".astrozip-*.tmp"))
+            # Explicit cleanup modes must ignore conversion deletion settings, force Full,
+            # retain the window, and preserve a complete on-disk report of skipped files.
+            orphan = restored / "unpaired.ser"
+            orphan.write_bytes(data)
+            # SetWindowTextW is not the supported cross-process API for an Edit control.
+            # Send WM_SETTEXT explicitly and read it back before launching the directory job.
+            directory_buffer = ctypes.create_unicode_buffer(str(restored))
+            assert user.SendMessageW(path_edit, 0x000C, 0,
+                                     ctypes.cast(directory_buffer, ctypes.c_void_p).value)
+            assert get_text(path_edit) == str(restored), (get_text(path_edit), str(restored))
+            dry = user.GetDlgItem(window, DRY_CHECK)
+            assert dry and get_text(dry) == "Preview only", "Wrong preview control"
+            check = user.GetDlgItem(window, 105)
+            log = user.GetDlgItem(window, 117)
+            user.SendMessageW(auto_close, BM_SETCHECK, 1, 0)
+            user.SendMessageW(operation, CB_SETCURSEL, 2, 0)
+            user.SendMessageW(window, WM_COMMAND, OPERATION_COMBO | (1 << 16), 0)
+            assert user.SendMessageW(check, 0x0147, 0, 0) == 2
+            assert not user.IsWindowEnabled(check) and not user.IsWindowEnabled(delete)
+            assert user.IsWindowEnabled(auto_close)
+            assert user.SendMessageW(auto_close, 0x00F0, 0, 0) == 1
+            user.SendMessageW(dry, BM_SETCHECK, 1, 0)
+            assert user.SendMessageW(dry, 0x00F0, 0, 0) == 1, "Preview must be checked"
+            before_cleanup = {p: p.read_bytes() for p in (copied_archive, restored / source.name, orphan)}
+            user.PostMessageW(window, WM_COMMAND, START_BUTTON, 0)
+
+            # Never approve a deletion prompt during the preview test.
+            def preview_finished():
+                question = initialized_question()
+                if question:
+                    user.PostMessageW(question, WM_COMMAND, IDNO, 0)
+                    raise AssertionError("Preview unexpectedly requested deletion confirmation: " + get_text(log))
+                return ("DRY RUN: no changes" in get_text(log)
+                        and "CLEANUP_RETAINED:" in get_text(log)
+                        and "exit code 0" in get_text(status))
+
+            wait_for(process, preview_finished, "previewing cleanup")
+            for path, expected_bytes in before_cleanup.items():
+                assert path.exists() and path.read_bytes() == expected_bytes, (str(path), get_text(log))
+            assert "unpaired skipped: 1" in get_text(log), get_text(log)
+            assert str(orphan) in get_text(log), get_text(log)
+            log_paths = [line.split(": ", 1)[1] for line in get_text(log).splitlines()
+                         if line.startswith("Complete cleanup log (all retained paths): ")]
+            assert len(log_paths) == 1
+            complete_log = pathlib.Path(log_paths[0])
+            assert str(orphan) in complete_log.read_text(encoding="utf-8")
+            complete_log.unlink()
+
+            user.SendMessageW(dry, BM_SETCHECK, 0, 0)
+            user.PostMessageW(window, WM_COMMAND, START_BUTTON, 0)
+            question = wait_for(process, initialized_question, "confirming archive cleanup")
+            assert user.PostMessageW(question, WM_COMMAND, 6, 0)
+            wait_for(process, lambda: not copied_archive.exists()
+                     and "exit code 0" in get_text(status), "deleting only the archive")
+            assert (restored / source.name).read_bytes() == data
+            assert orphan.read_bytes() == data and process.poll() is None
+            assert str(orphan) in get_text(log), get_text(log)
+
+            # Restore a matching archive and exercise deletion of the opposite side.
+            copied_archive.write_bytes(archive_bytes)
+            user.SendMessageW(operation, CB_SETCURSEL, 3, 0)
+            user.SendMessageW(window, WM_COMMAND, OPERATION_COMBO | (1 << 16), 0)
+            user.PostMessageW(window, WM_COMMAND, START_BUTTON, 0)
+            question = wait_for(process, initialized_question, "confirming original cleanup")
+            assert user.PostMessageW(question, WM_COMMAND, 6, 0)
+            wait_for(process, lambda: not (restored / source.name).exists()
+                     and "exit code 0" in get_text(status), "deleting only the original")
+            assert copied_archive.read_bytes() == archive_bytes
+            assert orphan.exists() and process.poll() is None
+            user.SendMessageW(operation, CB_SETCURSEL, 0, 0)
+            user.SendMessageW(window, WM_COMMAND, OPERATION_COMBO | (1 << 16), 0)
+            assert user.IsWindowEnabled(check) and user.IsWindowEnabled(delete)
             user.PostMessageW(window, WM_CLOSE, 0, 0)
             assert process.wait(timeout=15) == 0
         finally:
@@ -187,6 +260,104 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()  # Test cleanup only; GUI cancellation never uses this.
                     process.wait(timeout=15)
+    # Explorer cleanup verbs only select settings, even when opening a complete pair.
+    with tempfile.TemporaryDirectory() as temporary:
+        source = pathlib.Path(temporary) / "cleanup launch.ser"
+        header = b"LUCAM-RECORDER\0" + struct.pack("<7I", 0, 0, 1, 32, 32, 8, 8)
+        data = header.ljust(178, b"\0") + random.Random(57).randbytes(32 * 32 * 8)
+        source.write_bytes(data)
+        cli = str(pathlib.Path(executable).with_name("astrozip.exe"))
+        subprocess.run([cli, str(source), "-c", "--keep"], check=True, capture_output=True, timeout=45)
+        archive = source.with_suffix(".ser.az")
+        archive_bytes = archive.read_bytes()
+        for switch, selection in (("--clean=compressed", 2), ("--clean=original", 3)):
+            process = subprocess.Popen([executable, switch, str(source.parent)])
+            window = None
+            try:
+                window = wait_for(process, lambda: find_window(process, "AstroZip.Gui.1"),
+                                  "opening cleanup settings")
+                def ready_cleanup_controls():
+                    operation = user.GetDlgItem(window, OPERATION_COMBO)
+                    start = user.GetDlgItem(window, START_BUTTON)
+                    status = user.GetDlgItem(window, STATUS_LABEL)
+                    return (operation, start, status) if (operation and start and status
+                        and user.IsWindowVisible(window) and user.IsWindowEnabled(start)) else None
+                operation, start, status = wait_for(process, ready_cleanup_controls,
+                                                    "initializing cleanup settings")
+                assert user.SendMessageW(operation, 0x0147, 0, 0) == selection
+                assert get_text(user.GetDlgItem(window, PATH_EDIT)) == str(source.parent)
+                assert user.SendMessageW(user.GetDlgItem(window, 105), 0x0147, 0, 0) == 2
+                assert "Cleanup:" in get_text(status)
+                assert get_text(user.GetDlgItem(window, 117)) == "", "Cleanup must wait for Start"
+                assert source.read_bytes() == data and archive.read_bytes() == archive_bytes
+                user.PostMessageW(window, WM_CLOSE, 0, 0)
+                assert process.wait(timeout=15) == 0
+            finally:
+                if process.poll() is None:
+                    if window:
+                        user.PostMessageW(window, WM_CLOSE, 0, 0)
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=15)
+    # Complete cleanup follows Close on success in both deletion directions.
+    with tempfile.TemporaryDirectory() as temporary:
+        source = pathlib.Path(temporary) / "complete cleanup.ser"
+        archive = source.with_suffix(".ser.az")
+        header = b"LUCAM-RECORDER\0" + struct.pack("<7I", 0, 0, 1, 32, 32, 8, 8)
+        data = header.ljust(178, b"\0") + random.Random(63).randbytes(32 * 32 * 8)
+        cli = str(pathlib.Path(executable).with_name("astrozip.exe"))
+        for switch, delete_archive in (("--clean=compressed", True), ("--clean=original", False)):
+            for automatic_close in (False, True):
+                if archive.exists():
+                    archive.unlink()
+                source.write_bytes(data)
+                subprocess.run([cli, str(source), "-c", "--keep"], check=True,
+                               capture_output=True, timeout=45)
+                archive_bytes = archive.read_bytes()
+                process = subprocess.Popen([executable, switch, str(source.parent)])
+                window = None
+                try:
+                    window = wait_for(process, lambda: find_window(process, "AstroZip.Gui.1"),
+                                      "opening complete cleanup")
+                    def initialized_cleanup_window():
+                        close = user.GetDlgItem(window, AUTO_CLOSE_CHECK)
+                        start = user.GetDlgItem(window, START_BUTTON)
+                        return close if (close and start and user.IsWindowVisible(window)
+                                         and user.IsWindowEnabled(start)) else None
+                    close = wait_for(process, initialized_cleanup_window, "waiting for cleanup controls")
+                    assert user.IsWindowEnabled(close)
+                    user.SendMessageW(close, BM_SETCHECK, int(automatic_close), 0)
+                    user.PostMessageW(window, WM_COMMAND, START_BUTTON, 0)
+                    question = wait_for(process, initialized_question, "confirming complete cleanup")
+                    assert user.PostMessageW(question, WM_COMMAND, 6, 0)
+                    if automatic_close:
+                        assert process.wait(timeout=45) == 0, "Successful cleanup must close when checked"
+                    else:
+                        status = user.GetDlgItem(window, STATUS_LABEL)
+                        log = user.GetDlgItem(window, 117)
+                        wait_for(process, lambda: "exit code 0" in get_text(status)
+                                 and "CLEANUP_RETAINED: 0" in get_text(log), "retaining successful cleanup")
+                        assert process.poll() is None, "Unchecked Close on success must retain the window"
+                        user.PostMessageW(window, WM_CLOSE, 0, 0)
+                        assert process.wait(timeout=15) == 0
+                    if delete_archive:
+                        assert not archive.exists() and source.read_bytes() == data
+                    else:
+                        assert not source.exists() and archive.read_bytes() == archive_bytes
+                finally:
+                    if process.poll() is None:
+                        question = find_window(process, "#32770")
+                        if question:
+                            user.PostMessageW(question, WM_COMMAND, IDNO, 0)
+                        if window:
+                            user.PostMessageW(window, WM_CLOSE, 0, 0)
+                        try:
+                            process.wait(timeout=15)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=15)
     # Explicit Start verbs must run automatically, while preserving the existing core checks.
     with tempfile.TemporaryDirectory() as temporary:
         source = pathlib.Path(temporary) / "auto start.ser"
