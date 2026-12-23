@@ -50,8 +50,13 @@ def main():
         run("cmake", "--install", build, "--prefix", package, "--config", "Release")
         app = package / "AstroZip.app"
         executable = app / "Contents/MacOS/AstroZip"
-        cli = app / "Contents/MacOS/astrozip"
+        cli = app / "Contents/MacOS/astrozip-cli"
+        if executable.name.casefold() == cli.name.casefold():
+            raise RuntimeError("GUI and bundled CLI names collide on case-insensitive filesystems")
         shutil.copy2(package / "bin/astrozip", cli)
+        binaries = [path.name.casefold() for path in (app / "Contents/MacOS").iterdir()]
+        if len(binaries) != len(set(binaries)):
+            raise RuntimeError("Bundle contains case-colliding executables; rebuild in a clean directory")
         shutil.rmtree(package / "bin")
         if not run(cli, "--version").startswith("AstroZip " + args.version.split("-")[0]):
             raise RuntimeError("Executable version does not match the release label")
@@ -135,7 +140,7 @@ def main():
                 environment.pop(name)
         environment["QT_QPA_PLATFORM"] = "offscreen"
         run(relocated_app / "Contents/MacOS/AstroZip", "--self-test", env=environment, timeout=30)
-        run(relocated_app / "Contents/MacOS/astrozip", "--version", env=environment, timeout=15)
+        run(relocated_app / "Contents/MacOS/astrozip-cli", "--version", env=environment, timeout=15)
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     (output / (stem + "-SHA256SUMS.txt")).write_text(f"{digest}  {zip_path.name}\n")
     print(f"Created and relocation-tested: {zip_path}")

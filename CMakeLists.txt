@@ -115,10 +115,10 @@ if(BUILD_QT_GUI)
             MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in)
         add_custom_command(TARGET astrozip_gui POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:astrozip> $<TARGET_FILE_DIR:astrozip_gui>/astrozip
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:astrozip> $<TARGET_FILE_DIR:astrozip_gui>/astrozip-cli
             VERBATIM)
         add_custom_target(az_qt_helper ALL
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:astrozip> $<TARGET_FILE_DIR:astrozip_gui>/astrozip
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:astrozip> $<TARGET_FILE_DIR:astrozip_gui>/astrozip-cli
             DEPENDS astrozip astrozip_gui VERBATIM)
         install(TARGETS astrozip_gui BUNDLE DESTINATION .)
     else()

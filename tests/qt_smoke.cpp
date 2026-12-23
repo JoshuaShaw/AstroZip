@@ -119,22 +119,39 @@ class DesktopTest : public QObject {
     void explorerAutoStart() {
         const auto gui = qEnvironmentVariable("ASTROZIP_TEST_GUI");
         QVERIFY(QFileInfo(gui).isExecutable());
+#ifdef Q_OS_MACOS
+        const QFileInfo bundledEngine(QDir(QFileInfo(gui).absolutePath()).filePath("astrozip-cli"));
+        QVERIFY(bundledEngine.isExecutable());
+        QVERIFY2(bundledEngine.canonicalFilePath() != QFileInfo(gui).canonicalFilePath(),
+                 "The bundled GUI and CLI must be different files");
+#endif
         QTemporaryDir temp;
         const auto source = temp.path() + QString::fromUtf8("/自动 capture & spaces.ser");
         const auto original = sample();
         QVERIFY(write(source, original));
         QProcess application;
+        application.setProcessChannelMode(QProcess::MergedChannels);
+        // Verify the executable is the GUI with its adjacent engine, not an overwritten CLI.
+        application.start(gui, {"--self-test"});
+        QVERIFY(application.waitForStarted(10000));
+        QVERIFY(application.waitForFinished(30000));
+        const auto selfTestOutput = QString::fromUtf8(application.readAllStandardOutput());
+        QVERIFY2(application.exitStatus() == QProcess::NormalExit && application.exitCode() == 0,
+                 qPrintable(QString("GUI self-test exit %1:\n%2").arg(application.exitCode()).arg(selfTestOutput)));
         application.start(gui, {"--start", "--compress", source});
         QVERIFY(application.waitForStarted(10000));
         QVERIFY2(application.waitForFinished(30000), "Automatic conversion did not finish and close");
-        QCOMPARE(application.exitStatus(), QProcess::NormalExit);
-        QCOMPARE(application.exitCode(), 0);
+        const auto compressionOutput = QString::fromUtf8(application.readAllStandardOutput());
+        QVERIFY2(application.exitStatus() == QProcess::NormalExit && application.exitCode() == 0,
+                 qPrintable(QString("GUI compression exit %1:\n%2").arg(application.exitCode()).arg(compressionOutput)));
         QVERIFY(!QFile::exists(source));
         QVERIFY(QFile::exists(source + ".az"));
         application.start(gui, {"--start", "--decompress", source + ".az"});
         QVERIFY(application.waitForStarted(10000));
         QVERIFY(application.waitForFinished(30000));
-        QCOMPARE(application.exitCode(), 0);
+        const auto decompressionOutput = QString::fromUtf8(application.readAllStandardOutput());
+        QVERIFY2(application.exitStatus() == QProcess::NormalExit && application.exitCode() == 0,
+                 qPrintable(QString("GUI decompression exit %1:\n%2").arg(application.exitCode()).arg(decompressionOutput)));
         QCOMPARE(read(source), original);
         QVERIFY(!QFile::exists(source + ".az"));
     }

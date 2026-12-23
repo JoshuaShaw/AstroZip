@@ -30,6 +30,9 @@ int main(int argc, char **argv) {
     try {
 #ifdef Q_OS_WIN
         const auto cli = QDir(app.applicationDirPath()).filePath("astrozip.exe");
+#elif defined(Q_OS_MACOS)
+        // Distinct names are required on the default case-insensitive Mac filesystem.
+        const auto cli = QDir(app.applicationDirPath()).filePath("astrozip-cli");
 #else
         const auto cli = QDir(app.applicationDirPath()).filePath("astrozip");
 #endif

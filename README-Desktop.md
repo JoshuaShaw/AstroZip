@@ -125,6 +125,13 @@ On Linux install the distribution's Qt development packages (Ubuntu/Debian:
 `qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev`) and omit the SDK prefix. Run
 `build/astrozip_gui`, keeping the real `astrozip` beside it.
 
+The macOS CLI is named `astrozip-cli` inside the bundle so it cannot overwrite the
+GUI executable `AstroZip` on a case-insensitive filesystem. For an installed app:
+
+```sh
+/Applications/AstroZip.app/Contents/MacOS/astrozip-cli --help
+```
+
 On macOS run `open build/AstroZip.app` during development. A raw build bundle is
 not a deployable download until dependencies are copied. On the Mac runner:
 
