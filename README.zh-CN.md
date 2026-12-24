@@ -2,7 +2,14 @@
 
 Windows、macOS、Linux 现在共用 Qt 图形界面，见
 [桌面版说明](README-Desktop.md) 和 [中文更新说明](docs/Qt-Desktop.zh-CN.md)。
-Windows 本地可验证同一套界面。发布包自带 Qt 运行库，普通用户无需安装 Qt；开发者首次构建需配置 Qt SDK。Mac 包由 Actions 构建；Finder 右键菜单后续加入。
+Windows 本地可验证同一套界面。Windows/Mac 发布包自带 Qt，Linux 使用系统 Qt 6；开发者首次构建需配置 Qt SDK。Finder/Linux 文件管理器右键菜单尚未提供。
+
+## 下载 1.4.0 Preview 3
+
+[GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases) 提供 Windows x64、
+macOS Apple Silicon ARM64、Ubuntu 24.04 x64 的 GUI 和命令行预编译包，无需自己编译。
+详见 [中文下载与更新说明](docs/Download.zh-CN.md)。暂无 Intel Mac 或 ARM Linux 包。
+Mac 未做 Apple 公证；Linux 需要系统运行库，不是通用免依赖包。
 
 **下载 Windows 版本后，请先阅读 [Windows 安装与使用说明](README-Windows.zh-CN.md)**（[English](README-Windows.md)）。包含右键菜单安装／删除、六个操作、目录移动、更新卸载及默认删除源文件的说明。
 
@@ -18,7 +25,7 @@ C++20 天文文件命令行归档工具，支持递归压缩、解压、校验�
 
 ~~~powershell
 .\build_windows.ps1 -VcpkgRoot "C:\你的vcpkg目录"
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build-qt -C Release --output-on-failure
 ~~~
 
 ## 使用
@@ -32,7 +39,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 目录比较脚本位于 tools/compare_directories.ps1；并发对照脚本位于 tools/benchmark_file_jobs.ps1。脚本只在生成的测试目录工作，不修改输入目录原件。
 
-开发预览仍需对副本验证。1.3 已通过 Linux 测试，Windows 和 macOS 本轮尚未验证。
+本轮 Windows、Linux x64、macOS ARM64 均已通过 Actions 构建与测试。真实桌面、权限提示和其他系统版本仍欢迎验证；建议先用数据副本。
 
 压缩后的强制 Full 校验现使用共享线程池。解压可指定 --writer=stream|native，默认 stream；解压 --reader 默认 native-sequential。原生写入同样必须同步、关闭和完整回读校验后才发布输出。
 

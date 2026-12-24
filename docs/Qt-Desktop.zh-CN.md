@@ -6,7 +6,7 @@
 Windows 保留现有六项 Explorer 菜单以及 Install menu / Remove menu，程序仍叫
 `astrozip_gui.exe`。命名事件取消接口不变；macOS/Linux 通过 SIGINT 安全取消。
 
-普通用户不安装 Qt：Windows 下载包包含所需 Qt DLL、插件和微软 Release CRT，
+Windows/Mac 普通用户不安装 Qt：Windows 下载包包含所需 Qt DLL、插件和微软 Release CRT，
 Mac 下载包包含 Qt 框架、插件、CLI 和应用资源。开发者编译需要 Qt SDK，但无需
 Qt Creator 或第二套 IDE。Windows 首次下载和验证见
 [Qt Windows 快速验证](Qt-Windows-Quickstart.zh-CN.md)，英文完整说明见根目录 README-Desktop.md。
@@ -23,8 +23,9 @@ Finder 右键菜单尚未加入。Mac 首阶段交付可双击启动的 `.app`�
 
 - AstroZip-windows-x64-download：Windows 最终 ZIP、项目源代码快照、校验文件和说明。
 - AstroZip-macos-arm64-download：Mac 最终 ZIP 和校验文件。
-- astrozip-x64-linux：Linux 安装目录，需要系统 Qt 6 运行库。
+- AstroZip-linux-x64-download：保留执行权限的 Linux tar.gz，需要系统 Qt 6 运行库，目标 Ubuntu 24.04 x64。
 
 Windows/Mac 最终 ZIP 同时包含 Qt 许可证、匹配的 Qt base 源码及其第三方声明。
-Actions 不自动发布 Release。Windows 本地验证通过再推送，CI 全部通过后发布下一预览版本。
-本更新基于 022b1c5，已包含上一个未应用更新包的全部内容，只需覆盖本包一次。
+推送 main 只生成构建产物；推送预览标签后，三平台全部通过会自动汇总附件和校验文件，
+创建预发布草稿。审阅后点击 Publish release。详见 [发布步骤](Publish-Preview.zh-CN.md)。
+用户安装说明见 [中文下载说明](Download.zh-CN.md)。

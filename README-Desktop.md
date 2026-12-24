@@ -13,8 +13,8 @@ Microsoft release CRT DLLs. macOS ZIPs contain a self-contained `AstroZip.app`.
 Extract the complete download; do not copy only the GUI executable. On Windows,
 keep `platforms`, other supplied plugin folders and DLLs beside `astrozip_gui.exe`.
 No compiler, Qt SDK, Qt Creator, Python or paid Qt account is needed for normal use.
-The Linux staged artifact still needs its distribution's compatible Qt 6 runtime;
-it is not a universal self-contained Linux package.
+The Linux tar.gz download targets Ubuntu 24.04 x64 and uses its system Qt 6
+runtime; it is not a universal self-contained Linux package. See README-Linux.md.
 
 ## Developer: Windows setup and local testing
 
@@ -156,10 +156,17 @@ permissions and downloaded-file approval remains necessary.
 
 After successful build/test/packaging, download artifacts from the run summary:
 `AstroZip-windows-x64-download`, `AstroZip-macos-arm64-download`, or
-`astrozip-x64-linux`. The first two contain final versioned ZIPs and checksums;
-Windows also includes the project source snapshot and notes. Actions does not
-publish a Release automatically. Validate locally, push, inspect CI, then attach
-the tested ZIPs/checksums to a new preview Release. Do not replace preview.2.
+`AstroZip-linux-x64-download`. Each contains a versioned archive and checksums.
+Windows also includes the project source snapshot. The Linux tar.gz preserves
+executable permissions and needs system Qt 6; it is built on Ubuntu 24.04 x64.
+
+Push the matching source and a new `v1.4.0-preview.3` tag. After all three jobs
+pass, Actions verifies the four archives' checksums and creates a **draft
+pre-release** with Windows, Mac, Linux, source and combined SHA256SUMS attached.
+Review it under Releases, then click Publish release. Pushing main alone only
+creates Actions artifacts. Existing releases are not overwritten. The release
+job uses contents:write only for the tag-based draft assembly; build jobs stay
+read-only. See [release instructions](docs/Publish-Preview.zh-CN.md).
 
 ## Qt licensing and replacement
 

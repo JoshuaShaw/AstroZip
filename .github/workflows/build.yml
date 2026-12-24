@@ -13,7 +13,7 @@ jobs:
         include:
           - os: windows-latest
             triplet: x64-windows-static
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             triplet: x64-linux
           - os: macos-latest
             triplet: arm64-osx
@@ -120,7 +120,11 @@ jobs:
         run: cmake --build build --config Release --parallel 2
 
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          ctest --test-dir build -C Release --output-on-failure
+          python tests/release_packages.py
 
       - name: Stage executable
         run: cmake --install build --prefix stage --config Release
@@ -160,12 +164,21 @@ jobs:
           path: build/desktop_packages/*
           if-no-files-found: error
 
-      - name: Upload executable
+      - name: Package Linux download and test extracted startup
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.4.0-preview.3"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          python tools/package_linux.py --build build --version "$version"
+
+      - name: Upload Linux download
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
-          name: astrozip-${{ matrix.triplet }}
-          path: stage/
+          name: AstroZip-linux-x64-download
+          path: build/desktop_packages/*
           if-no-files-found: error
 
       - name: Upload failure diagnostics
@@ -178,3 +191,37 @@ jobs:
             build/Testing/Temporary/LastTest.log
             .ci/vcpkg/buildtrees/*/*.log
           if-no-files-found: ignore
+
+  release:
+    name: Assemble preview release draft
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-preview.')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Download all tested platform packages
+        uses: actions/download-artifact@v5
+        with:
+          pattern: AstroZip-*-download
+          path: release-input
+      - name: Verify archives and combine checksums
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python tools/prepare_release.py --input release-input --output release-assets \
+            --version "${RELEASE_TAG#v}" --notes docs/Release-1.4.0-preview.3.md
+      - name: Create pre-release draft with all downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease \
+            --title "AstroZip ${RELEASE_TAG#v} — Windows, macOS and Linux" \
+            --notes-file release-assets/release-notes.md \
+            release-assets/*.zip release-assets/*.tar.gz release-assets/*SHA256SUMS.txt

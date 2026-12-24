@@ -9,7 +9,7 @@ Lossless, byte-preserving compression for astronomical images and recordings.
 The **Windows / macOS / Linux GUI now shares one Qt Widgets implementation**.
 See [README-Desktop.md](README-Desktop.md) for developer setup, runtime packaging
 and platform differences. Windows keeps the six Explorer actions; Finder menu
-integration is a later step. Desktop downloads include the required Qt runtime.
+integration is a later step. Windows and macOS downloads include the required Qt runtime; Linux uses system Qt.
 
 AstroZip recursively scans a directory and creates one `.az` archive per supported
 file. It restores the original file bytes, rather than exporting or re-encoding an
@@ -22,6 +22,23 @@ supported set are skipped during directory compression.
 > decompression deletes `.az` archives. Deletion is deferred until the conversion
 > batch succeeds. Add **`--keep`** to retain sources. The examples below use
 > `--keep` so that a first trial preserves the inputs.
+
+## Downloads — 1.4.0 Preview 3
+
+Get the tested GUI **and** CLI from [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases):
+
+| Platform | Download | Start |
+| --- | --- | --- |
+| Windows x64 | windows-x64.zip | astrozip_gui.exe / astrozip.exe |
+| macOS Apple Silicon | macos-arm64.zip | AstroZip.app; bundled CLI astrozip-cli |
+| Ubuntu 24.04 x64 | linux-x64.tar.gz | bin/astrozip_gui / bin/astrozip |
+
+Windows/Mac include Qt; Linux needs system Qt 6. No compilation is needed for
+these downloads. There is no Intel Mac or ARM Linux binary yet. See the
+[desktop guide](README-Desktop.md), [Linux quick start](README-Linux.md), or
+[中文下载说明](docs/Download.zh-CN.md). Mac is not Developer ID signed/notarized;
+Linux is not a universal bundle. Releases remain previews. Source deletion is
+on by default; uncheck it in the GUI or use `--keep` in the CLI.
 
 ## Windows interface
 
@@ -128,8 +145,8 @@ does not by itself configure the CMake extension's build environment.
 
 ### Linux and macOS
 
-These are intended target platforms; treat the following as a build recipe that
-still needs validation with your compiler, architecture and vcpkg ports. Install
+GitHub Actions builds and tests Linux x64 and macOS ARM64, including the shared
+GUI and CLI. Other architectures and OS versions need validation. Install
 CMake, Git, Python 3, Ninja and a C++20 compiler; on macOS install the Xcode Command
 Line Tools. vcpkg ports may need additional platform build tools.
 
