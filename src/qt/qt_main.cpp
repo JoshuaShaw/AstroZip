@@ -1,4 +1,5 @@
 #include "qt_window.hpp"
+#include "language.hpp"
 #include "../gui/gui_command_line.hpp"
 #include <QApplication>
 #include <QDir>
@@ -28,6 +29,7 @@ int main(int argc, char **argv) {
     app.setOrganizationName("AstroZip");
     app.setApplicationVersion("1.4.0-dev");
     try {
+        UiLanguage::instance();
 #ifdef Q_OS_WIN
         const auto cli = QDir(app.applicationDirPath()).filePath("astrozip.exe");
 #elif defined(Q_OS_MACOS)

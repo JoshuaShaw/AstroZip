@@ -35,6 +35,9 @@ class AstroZipWindow : public QMainWindow {
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
   private:
+    QComboBox *languageCombo = nullptr;
+    void setupLanguageSelector();
+    void retranslate();
     QString cli;
     QLineEdit *pathEdit;
     QComboBox *operationCombo, *checkCombo, *deleteCombo;

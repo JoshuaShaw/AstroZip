@@ -134,7 +134,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="1.4.0-preview.3"
+          version="1.4.0-preview.4"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then version="${GITHUB_REF_NAME#v}"; fi
           python tools/package_macos.py --build build --version "$version" \
             --qt-prefix "$QT_PREFIX" --qt-source "$QT_BASE_SOURCE" \
@@ -144,7 +144,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = '1.4.0-preview.3'
+          $version = '1.4.0-preview.4'
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v','' }
           ./tools/package_windows.ps1 -release_version $version -build_dir ./build
 
@@ -169,7 +169,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="1.4.0-preview.3"
+          version="1.4.0-preview.4"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then version="${GITHUB_REF_NAME#v}"; fi
           python tools/package_linux.py --build build --version "$version"
 
@@ -206,7 +206,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Download all tested platform packages
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: AstroZip-*-download
           path: release-input
@@ -215,7 +215,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python tools/prepare_release.py --input release-input --output release-assets \
-            --version "${RELEASE_TAG#v}" --notes docs/Release-1.4.0-preview.3.md
+            --version "${RELEASE_TAG#v}" --notes "docs/Release-${RELEASE_TAG#v}.md"
       - name: Create pre-release draft with all downloads
         env:
           GH_TOKEN: ${{ github.token }}

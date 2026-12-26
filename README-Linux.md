@@ -1,6 +1,6 @@
-# Linux download — AstroZip 1.4.0 Preview 3
+# Linux download — AstroZip 1.4.0 Preview 4
 
-Download `AstroZip-1.4.0-preview.3-linux-x64.tar.gz` from the GitHub Release.
+Download `AstroZip-1.4.0-preview.4-linux-x64.tar.gz` from the GitHub Release.
 It contains both `bin/astrozip_gui` (Qt GUI) and `bin/astrozip` (CLI).
 No compilation is required. This build targets **Ubuntu 24.04 LTS, x86-64**.
 Other distributions need compatible glibc, libstdc++ and Qt libraries; this is
@@ -23,8 +23,8 @@ Qt and its updates; AstroZip's Linux archive does not redistribute Qt libraries.
 Extract with `tar` to preserve executable permissions, then launch:
 
 ```sh
-tar -xzf AstroZip-1.4.0-preview.3-linux-x64.tar.gz
-cd AstroZip-1.4.0-preview.3-linux-x64
+tar -xzf AstroZip-1.4.0-preview.4-linux-x64.tar.gz
+cd AstroZip-1.4.0-preview.4-linux-x64
 ./bin/astrozip_gui
 ./bin/astrozip --help
 ```
@@ -56,7 +56,7 @@ See README-Desktop.md for all controls and license information.
 ## Verification and updates
 
 Download the release's SHA256SUMS file alongside the archives and compare the
-Linux entry with `sha256sum AstroZip-1.4.0-preview.3-linux-x64.tar.gz`.
+Linux entry with `sha256sum AstroZip-1.4.0-preview.4-linux-x64.tar.gz`.
 Close the app, extract a new release into a separate directory, and launch it
 there. Keep its two executables together. Do not unpack it over active binaries.
 The automated tests include headless GUI/CLI tests and startup after extracting

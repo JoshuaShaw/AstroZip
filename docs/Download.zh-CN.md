@@ -1,14 +1,14 @@
-# AstroZip 1.4.0 Preview 3 下载与安装
+# AstroZip 1.4.0 Preview 4 下载与安装
 
 从 [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases) 选择
-`v1.4.0-preview.3`，展开 Assets，按平台下载。三个版本均包含图形界面和命令行工具，
+`v1.4.0-preview.4`，展开 Assets，按平台下载。三个版本均包含图形界面和命令行工具，
 无需自己编译。预览版建议先使用数据副本验证。
 
 | 平台 | 下载文件 | 启动方式 | 运行库 |
 | --- | --- | --- | --- |
-| Windows x64 | AstroZip-1.4.0-preview.3-windows-x64.zip | 完整解压后运行 astrozip_gui.exe；CLI 为 astrozip.exe | 已包含 Qt 和微软运行库 |
-| macOS Apple Silicon | AstroZip-1.4.0-preview.3-macos-arm64.zip | 解压后将 AstroZip.app 移至 Applications，双击启动 | 已包含 Qt |
-| Linux x64 | AstroZip-1.4.0-preview.3-linux-x64.tar.gz | 用 tar 解压，运行 bin/astrozip_gui；CLI 为 bin/astrozip | Ubuntu 24.04 的系统 Qt 6 运行库 |
+| Windows x64 | AstroZip-1.4.0-preview.4-windows-x64.zip | 完整解压后运行 astrozip_gui.exe；CLI 为 astrozip.exe | 已包含 Qt 和微软运行库 |
+| macOS Apple Silicon | AstroZip-1.4.0-preview.4-macos-arm64.zip | 解压后将 AstroZip.app 移至 Applications，双击启动 | 已包含 Qt |
+| Linux x64 | AstroZip-1.4.0-preview.4-linux-x64.tar.gz | 用 tar 解压，运行 bin/astrozip_gui；CLI 为 bin/astrozip | Ubuntu 24.04 的系统 Qt 6 运行库 |
 
 暂无 Intel Mac 和 ARM Linux 下载包。Linux 不是通用免依赖包；其他发行版需要
 兼容的 glibc、libstdc++ 和 Qt，或自行编译。Ubuntu 24.04 可执行：
@@ -16,8 +16,8 @@
 ```sh
 sudo apt-get update
 sudo apt-get install libqt6widgets6t64 qt6-qpa-plugins libgl1
-tar -xzf AstroZip-1.4.0-preview.3-linux-x64.tar.gz
-cd AstroZip-1.4.0-preview.3-linux-x64
+tar -xzf AstroZip-1.4.0-preview.4-linux-x64.tar.gz
+cd AstroZip-1.4.0-preview.4-linux-x64
 ./bin/astrozip_gui
 ./bin/astrozip --help
 ```

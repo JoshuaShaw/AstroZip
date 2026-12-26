@@ -12,7 +12,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
     -File .\tools\setup_qt_windows.ps1 -include_source
 pwsh -NoProfile -ExecutionPolicy Bypass `
     -File .\tools\package_windows.ps1 -build_dir .\build-qt `
-    -release_version 1.4.0-preview.3
+    -release_version 1.4.0-preview.4
 ```
 
 若使用自己安装的 Qt SDK，可传 -qt_source_dir 指定该版本匹配的 qtbase 源码。
@@ -26,13 +26,13 @@ Qt/第三方许可证和实际 vcpkg 端口声明，检查移动目录后的 GUI
 
 输出位于所选 build 目录的 release_packages：
 
-- AstroZip-1.4.0-preview.3-windows-x64.zip
-- AstroZip-1.4.0-preview.3-source.zip
-- AstroZip-1.4.0-preview.3-SHA256SUMS.txt
-- AstroZip-1.4.0-preview.3-release-notes.md（本地 Windows 候选说明）
+- AstroZip-1.4.0-preview.4-windows-x64.zip
+- AstroZip-1.4.0-preview.4-source.zip
+- AstroZip-1.4.0-preview.4-SHA256SUMS.txt
+- AstroZip-1.4.0-preview.4-release-notes.md（本地 Windows 候选说明）
 
 同版本文件存在时停止，不自动覆盖。最终三平台 Release 使用
-Release-1.4.0-preview.3.md，并合并 Windows、Mac、Linux 和源码四个归档的校验值。
+Release-1.4.0-preview.4.md，并合并 Windows、Mac、Linux 和源码四个归档的校验值。
 
 不复制测试 exe、PDB、开发证书、私钥或本机签好的 MSIX。源码快照来自白名单目录，
 发布者仍应审阅工作区，确保提交源码与实际构建一致。Build 信息记录提交和工作区状态。

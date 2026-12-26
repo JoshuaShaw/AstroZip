@@ -61,6 +61,27 @@ The older native Windows frontend remains available explicitly with
 `-DBUILD_QT_GUI=OFF -DBUILD_WINDOWS_GUI=ON`. CLI-only Windows builds use both OFF.
 The normal/default GUI now uses Qt, including `build_windows.ps1`.
 
+## Interface languages
+
+The bottom-row Language dropdown offers System default and 13 interface languages:
+English, Simplified/Traditional Chinese, French, German, Spanish, Russian,
+Japanese, Portuguese, Italian, Korean, Polish and Dutch. Language names
+appear in their native spelling: Latin-script names are alphabetized, followed
+by Russian, Simplified/Traditional Chinese, Japanese and Korean. System default
+stays first. The system preference list selects the first
+supported language; regional variants use the corresponding available translation,
+and unsupported languages fall back to English.
+Changes apply immediately and are remembered. Switching preserves paths, selected
+operations and deletion settings, and is disabled while a job runs. Compact
+Start/Cancel buttons sit at the left; Language and About are at the right.
+There is no top menu bar or separate About Qt entry.
+Application strings and language registration are centralized in `src/qt/i18n/`,
+embedded in the executable; no language downloads or Linguist SDK are required.
+The engine's original logs/prompts, Windows shell menu, installer output and
+user documentation are not translated. Common Qt dialog controls are translated;
+some Qt-owned messages may retain their English source. See
+[language notes](docs/GUI-Languages.zh-CN.md).
+
 ## Using the interface
 
 1. Browse to a file or folder, paste its absolute path, or drag one onto the window.
@@ -83,7 +104,7 @@ Close on success follows the checkbox. Preview, error and cancellation keep the
 window open. Cleanup additionally requires a complete report with zero retained
 files. Cleanup writes a complete UTF-8 log in the system temporary directory; its
 path is displayed. Save log exports that full report even if the visible log was
-trimmed. Help > About AstroZip and About Qt show version and license information.
+trimmed. The About button shows AstroZip version and license information.
 
 ## Packaging Windows for users
 
@@ -95,7 +116,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
     -File .\tools\setup_qt_windows.ps1 -include_source
 pwsh -NoProfile -ExecutionPolicy Bypass `
     -File .\tools\package_windows.ps1 `
-    -build_dir .\build-qt -release_version 1.4.0-preview.3
+    -build_dir .\build-qt -release_version 1.4.0-preview.4
 ```
 
 For a manually installed SDK, pass `-qt_source_dir` with that version's unmodified
@@ -136,7 +157,7 @@ On macOS run `open build/AstroZip.app` during development. A raw build bundle is
 not a deployable download until dependencies are copied. On the Mac runner:
 
 ```sh
-python tools/package_macos.py --build build --version 1.4.0-preview.3 \
+python tools/package_macos.py --build build --version 1.4.0-preview.4 \
   --qt-prefix /path/to/Qt/6.8.3/macos \
   --qt-source /path/to/Qt/6.8.3/Src/qtbase --triplet arm64-osx
 ```
@@ -160,7 +181,7 @@ After successful build/test/packaging, download artifacts from the run summary:
 Windows also includes the project source snapshot. The Linux tar.gz preserves
 executable permissions and needs system Qt 6; it is built on Ubuntu 24.04 x64.
 
-Push the matching source and a new `v1.4.0-preview.3` tag. After all three jobs
+Push the matching source and a new `v1.4.0-preview.4` tag. After all three jobs
 pass, Actions verifies the four archives' checksums and creates a **draft
 pre-release** with Windows, Mac, Linux, source and combined SHA256SUMS attached.
 Review it under Releases, then click Publish release. Pushing main alone only

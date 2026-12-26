@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+-(preview|beta|rc)\.\d+$')]
-    [string]$release_version = '1.4.0-preview.3',
+    [string]$release_version = '1.4.0-preview.4',
     [string]$build_dir = '',
     [string]$vcpkg_installed_dir = '',
     [string]$qt_source_dir = ''

@@ -4,7 +4,11 @@ Windows、macOS、Linux 现在共用 Qt 图形界面，见
 [桌面版说明](README-Desktop.md) 和 [中文更新说明](docs/Qt-Desktop.zh-CN.md)。
 Windows 本地可验证同一套界面。Windows/Mac 发布包自带 Qt，Linux 使用系统 Qt 6；开发者首次构建需配置 Qt SDK。Finder/Linux 文件管理器右键菜单尚未提供。
 
-## 下载 1.4.0 Preview 3
+Preview 4 新增 13 种界面语言，底部提供紧凑的开始／取消、语言下拉框和关于按钮，
+支持系统语言识别与选择记忆。引擎日志、右键菜单和安装脚本保持原样。
+详见 [界面语言说明](docs/GUI-Languages.zh-CN.md)。
+
+## 下载 1.4.0 Preview 4
 
 [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases) 提供 Windows x64、
 macOS Apple Silicon ARM64、Ubuntu 24.04 x64 的 GUI 和命令行预编译包，无需自己编译。

@@ -1,4 +1,8 @@
 #include "../src/qt/qt_window.hpp"
+#include "../src/qt/language.hpp"
+#include <QMenuBar>
+#include <QSettings>
+#include <QLabel>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -16,6 +20,7 @@
 
 class DesktopTest : public QObject {
     Q_OBJECT
+    QTemporaryDir settingsDirectory;
     QString cli = qEnvironmentVariable("ASTROZIP_TEST_CLI");
     static QByteArray sample(int width = 256, int frames = 1) {
         QByteArray data(178 + width * width * frames, '\0');
@@ -64,7 +69,95 @@ class DesktopTest : public QObject {
                 box->done(reply);
     }
   private slots:
-    void initTestCase() { QVERIFY(QFileInfo(cli).isExecutable()); }
+    void initTestCase() {
+        QVERIFY(QFileInfo(cli).isExecutable());
+        QVERIFY(settingsDirectory.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+        UiLanguage::instance().select("en");
+    }
+    void languageSwitching() {
+        auto &language = UiLanguage::instance();
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"zh-Hans-CN", "en-US"}), QString("zh_CN"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"en-CA", "zh-CN"}), QString("en"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"fr-CA"}), QString("fr"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"zh-Hant-TW"}), QString("zh_TW"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"pt-PT"}), QString("pt_BR"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"ja-JP"}), QString("ja"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"hi-IN"}), QString("en"));
+        QCOMPARE(UiLanguage::resolveSystemLanguage({"hi-IN", "de-DE"}), QString("de"));
+        QTemporaryDir temp;
+        const auto source = temp.path() + QString::fromUtf8("/中文 file.ser");
+        const auto original = sample();
+        QVERIFY(write(source, original));
+        AstroZipWindow window(cli);
+        prepare(window);
+        QVERIFY(window.findChildren<QMenuBar *>().isEmpty());
+        auto *about = window.findChild<QPushButton *>("about");
+        QVERIFY(about);
+        QCOMPARE(about->text(), QString("About"));
+        QVERIFY(window.findChild<QPushButton *>("start")->width() < window.width() / 3);
+        QVERIFY(window.findChild<QPushButton *>("cancel")->width() < window.width() / 3);
+        window.selectPath(source, 3);
+        auto *operation = window.findChild<QComboBox *>("operation");
+        auto *timing = window.findChild<QComboBox *>("deletionTiming");
+        timing->setCurrentIndex(1);
+        auto *selector = window.findChild<QComboBox *>("language");
+        QCOMPARE(selector->count(), 14);
+        const QStringList expectedOrder{"de", "en", "es", "fr", "it", "nl", "pl",
+                                        "pt_BR", "ru", "zh_CN", "zh_TW", "ja", "ko"};
+        for (int i = 0; i < expectedOrder.size(); ++i)
+            QCOMPARE(selector->itemData(i + 1).toString(), expectedOrder[i]);
+        QCOMPARE(selector->itemText(selector->findData("de")), QString("Deutsch"));
+        QCOMPARE(selector->itemText(selector->findData("pt_BR")), QString::fromUtf8("Português"));
+        for (const auto &code : UiLanguage::supportedLanguages()) {
+            const int index = selector->findData(code);
+            QVERIFY(index > 0);
+            selector->setCurrentIndex(index);
+            QCOMPARE(language.effectiveLanguage(), code);
+            QVERIFY(!window.findChild<QPushButton *>("start")->text().isEmpty());
+            QCOMPARE(operation->currentIndex(), 3);
+            QCOMPARE(timing->currentIndex(), 1);
+            QCOMPARE(window.findChild<QLineEdit *>("sourcePath")->text(), source);
+            QVERIFY(!window.findChild<QCheckBox *>("deleteSource")->isChecked());
+            QCOMPARE(QSettings().value("ui/language").toString(), code);
+        }
+        window.findChild<QComboBox *>("language")->setCurrentIndex(
+            window.findChild<QComboBox *>("language")->findData("zh_CN"));
+        QCOMPARE(language.effectiveLanguage(), QString("zh_CN"));
+        QCOMPARE(about->text(), QString::fromUtf8("关于"));
+        QCOMPARE(window.findChild<QPushButton *>("start")->text(), QString::fromUtf8("开始"));
+        QCOMPARE(operation->currentIndex(), 3);
+        QCOMPARE(operation->currentText(), QString::fromUtf8("校验并删除原文件"));
+        QCOMPARE(timing->currentIndex(), 1);
+        QCOMPARE(timing->currentText(), QString::fromUtf8("每个文件成功后"));
+        QCOMPARE(window.findChild<QLineEdit *>("sourcePath")->text(), source);
+        QVERIFY(!window.findChild<QCheckBox *>("deleteSource")->isChecked());
+        QCOMPARE(QSettings().value("ui/language").toString(), QString("zh_CN"));
+        QCOMPARE(QCoreApplication::translate("QPlatformTheme", "&Yes"), QString::fromUtf8("是(&Y)"));
+        QVERIFY(!language.select("invalid"));
+        QCOMPARE(language.effectiveLanguage(), QString("zh_CN"));
+        // A real conversion in Chinese still uses the same CLI arguments and bytes.
+        operation->setCurrentIndex(0);
+        QSignalSpy done(&window, &AstroZipWindow::jobFinished);
+        window.findChild<QPushButton *>("start")->click();
+        QVERIFY(!window.findChild<QComboBox *>("language")->isEnabled());
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 30000);
+        QCOMPARE(done[0][0].toInt(), 0);
+        QCOMPARE(read(source), original);
+        QVERIFY(QFile::exists(source + ".az"));
+        QVERIFY(window.findChild<QLabel *>("status")->text().contains(QString::fromUtf8("已成功完成")));
+        window.findChild<QComboBox *>("language")->setCurrentIndex(
+            window.findChild<QComboBox *>("language")->findData("en"));
+        QCOMPARE(window.findChild<QPushButton *>("start")->text(), QString("Start"));
+        QVERIFY(window.findChild<QLabel *>("status")->text().contains("Completed successfully"));
+        QCOMPARE(operation->currentIndex(), 0);
+        QVERIFY(window.findChild<QComboBox *>("language")->isEnabled());
+        window.findChild<QComboBox *>("language")->setCurrentIndex(
+            window.findChild<QComboBox *>("language")->findData("system"));
+        QCOMPARE(language.selection(), QString("system"));
+        language.select("en");
+    }
     void browseFileAndFolder() {
         QTemporaryDir temp;
         const auto source = temp.path() + "/sample.ser";

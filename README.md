@@ -23,7 +23,11 @@ supported set are skipped during directory compression.
 > batch succeeds. Add **`--keep`** to retain sources. The examples below use
 > `--keep` so that a first trial preserves the inputs.
 
-## Downloads — 1.4.0 Preview 3
+Preview 4 adds 13 interface languages, a compact bottom control row and a language
+selector with remembered preferences. See the [language guide](docs/GUI-Languages.zh-CN.md).
+Engine logs, shell-menu entries and installer output retain their existing language.
+
+## Downloads — 1.4.0 Preview 4
 
 Get the tested GUI **and** CLI from [GitHub Releases](https://github.com/JoshuaShaw/AstroZip/releases):
 

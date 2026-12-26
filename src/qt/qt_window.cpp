@@ -1,7 +1,8 @@
 #include "qt_window.hpp"
+#include "language.hpp"
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QApplication>
-#include <QAction>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
@@ -13,8 +14,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QMenuBar>
-#include <QMenu>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -22,6 +21,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSpinBox>
+#include <QShortcut>
 #include <QTemporaryFile>
 #include <QTextCursor>
 #include <QUrl>
@@ -35,16 +35,19 @@
 #endif
 
 namespace {
+void addLocalizedItems(QComboBox *combo, std::initializer_list<const char *> keys) {
+    for (const auto *key : keys) combo->addItem(uiText(key), QString::fromLatin1(key));
+}
 // One chooser accepts either a file or the currently selected directory.
 class SourceDialog : public QFileDialog {
   public:
     QString selectedPath;
     explicit SourceDialog(QWidget *parent, const QString &directory)
-        : QFileDialog(parent, "Choose a file or folder", directory) {
+        : QFileDialog(parent, uiText("choose"), directory) {
         setOption(QFileDialog::DontUseNativeDialog);
         setFileMode(QFileDialog::AnyFile);
-        setLabelText(QFileDialog::Accept, "Select");
-        setNameFilter("All files (*)");
+        setLabelText(QFileDialog::Accept, uiText("select"));
+        setNameFilter(uiText("all_files"));
     }
     void showEvent(QShowEvent *event) override {
         QFileDialog::showEvent(event);
@@ -72,10 +75,10 @@ AstroZipWindow::AstroZipWindow(QString executable, QWidget *parent)
     auto *sourceRow = new QHBoxLayout;
     pathEdit = new QLineEdit;
     pathEdit->setObjectName("sourcePath");
-    pathEdit->setPlaceholderText("Choose or drop a file or folder");
+    pathEdit->setPlaceholderText(uiText("path_hint"));
     pathEdit->setMinimumWidth(120);
     pathEdit->setAcceptDrops(false);
-    browseButton = new QPushButton("Browse...");
+    browseButton = localized(new QPushButton, "browse");
     browseButton->setObjectName("browse");
     sourceRow->addWidget(pathEdit, 1);
     sourceRow->addWidget(browseButton);
@@ -83,21 +86,20 @@ AstroZipWindow::AstroZipWindow(QString executable, QWidget *parent)
     auto *options = new QGridLayout;
     operationCombo = new QComboBox;
     operationCombo->setObjectName("operation");
-    operationCombo->addItems({"Compress to .az", "Decompress .az", "Verify & delete .az files",
-                             "Verify & delete original files"});
+    addLocalizedItems(operationCombo, {"compress", "decompress", "clean_archives", "clean_originals"});
     checkCombo = new QComboBox;
     checkCombo->setObjectName("verification");
-    checkCombo->addItems({"Quick (samples)", "Normal (digests)", "Full (decode + compare)"});
-    options->addWidget(new QLabel("Operation"), 0, 0);
-    options->addWidget(new QLabel("Existing-pair checks"), 0, 1);
+    addLocalizedItems(checkCombo, {"quick", "normal", "full"});
+    options->addWidget(localized(new QLabel, "operation"), 0, 0);
+    options->addWidget(localized(new QLabel, "checks"), 0, 1);
     options->addWidget(operationCombo, 1, 0);
     options->addWidget(checkCombo, 1, 1);
-    deleteCheck = new QCheckBox("Delete source after check");
+    deleteCheck = localized(new QCheckBox, "delete_source");
     deleteCheck->setObjectName("deleteSource");
     deleteCheck->setChecked(true);
     deleteCombo = new QComboBox;
     deleteCombo->setObjectName("deletionTiming");
-    deleteCombo->addItems({"After batch", "After each file"});
+    addLocalizedItems(deleteCombo, {"after_batch", "after_file"});
     options->addWidget(deleteCheck, 2, 0);
     options->addWidget(deleteCombo, 2, 1);
     options->setColumnStretch(0, 1);
@@ -110,27 +112,27 @@ AstroZipWindow::AstroZipWindow(QString executable, QWidget *parent)
     jobs = new QSpinBox;
     jobs->setObjectName("fileJobs");
     jobs->setRange(0, 64);
-    profileCheck = new QCheckBox("Profile log");
+    profileCheck = localized(new QCheckBox, "profile");
     profileCheck->setObjectName("profile");
-    limits->addWidget(new QLabel("Threads"));
+    limits->addWidget(localized(new QLabel, "threads"));
     limits->addWidget(threads);
-    limits->addWidget(new QLabel("File jobs"));
+    limits->addWidget(localized(new QLabel, "file_jobs"));
     limits->addWidget(jobs);
     limits->addWidget(profileCheck);
-    limits->addWidget(new QLabel("0 = auto"));
+    limits->addWidget(localized(new QLabel, "auto"));
     layout->addLayout(limits);
     auto *tools = new QHBoxLayout;
-    previewCheck = new QCheckBox("Preview only");
+    previewCheck = localized(new QCheckBox, "preview");
     previewCheck->setObjectName("preview");
-    saveButton = new QPushButton("Save log...");
+    saveButton = localized(new QPushButton, "save_log_button");
     saveButton->setObjectName("saveLog");
     tools->addWidget(previewCheck);
     tools->addStretch();
     tools->addWidget(saveButton);
 #ifdef Q_OS_WIN
-    installButton = new QPushButton("Install menu");
+    installButton = localized(new QPushButton, "install_menu");
     installButton->setObjectName("installMenu");
-    removeButton = new QPushButton("Remove menu");
+    removeButton = localized(new QPushButton, "remove_menu");
     removeButton->setObjectName("removeMenu");
     tools->addWidget(installButton);
     tools->addWidget(removeButton);
@@ -161,39 +163,42 @@ AstroZipWindow::AstroZipWindow(QString executable, QWidget *parent)
     log->setMaximumBlockCount(5000);
     log->setMinimumHeight(90);
     layout->addWidget(log, 1);
-    autoCloseCheck = new QCheckBox("Close on success");
+    autoCloseCheck = localized(new QCheckBox, "close_success");
     autoCloseCheck->setObjectName("closeOnSuccess");
-    autoCloseCheck->setToolTip("Close after successful conversion or verified cleanup. Does not control menu installation/removal.");
+    autoCloseCheck->setToolTip(uiText("close_hint"));
     autoCloseCheck->setChecked(true);
     layout->addWidget(autoCloseCheck);
     auto *actions = new QHBoxLayout;
-    startButton = new QPushButton("Start");
+    startButton = localized(new QPushButton, "start");
     startButton->setObjectName("start");
     startButton->setDefault(true);
-    cancelButton = new QPushButton("Cancel");
+    cancelButton = localized(new QPushButton, "cancel");
     cancelButton->setObjectName("cancel");
+    startButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    cancelButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    startButton->setMinimumWidth(80);
+    cancelButton->setMinimumWidth(80);
     actions->addWidget(startButton);
     actions->addWidget(cancelButton);
+    actions->addStretch();
+    actions->addWidget(localized(new QLabel, "language"));
+    languageCombo = new QComboBox;
+    languageCombo->setObjectName("language");
+    languageCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    languageCombo->setAccessibleName(uiText("language"));
+    actions->addWidget(languageCombo);
+    auto *aboutButton = localized(new QPushButton, "about_button");
+    aboutButton->setObjectName("about");
+    actions->addWidget(aboutButton);
+    connect(aboutButton, &QPushButton::clicked, this, [this] {
+        QMessageBox::about(this, "AstroZip", uiText("about_text"));
+    });
     layout->addLayout(actions);
     setCentralWidget(body);
     resize(560, 380);
-    auto *fileMenu = menuBar()->addMenu("File");
-    auto *quit = fileMenu->addAction("Quit");
-    quit->setMenuRole(QAction::QuitRole);
-    quit->setShortcut(QKeySequence::Quit);
-    connect(quit, &QAction::triggered, this, &QWidget::close);
-    auto *helpMenu = menuBar()->addMenu("Help");
-    auto *about = helpMenu->addAction("About AstroZip");
-    about->setMenuRole(QAction::AboutRole);
-    connect(about, &QAction::triggered, this, [this] {
-        QMessageBox::about(this, "AstroZip", "AstroZip 1.4.0-dev\nAZ archive format 1.2\n"
-            "Copyright (c) 2026 Joshua Shaw (Y. Xiao) and Contributors\n"
-            "AstroZip: MIT license.\nThis interface uses shared Qt 6 Core, Gui and Widgets under LGPLv3.\n"
-            "See the accompanying license notices and README-Desktop.md.");
-    });
-    auto *aboutQt = helpMenu->addAction("About Qt");
-    aboutQt->setMenuRole(QAction::AboutQtRole);
-    connect(aboutQt, &QAction::triggered, qApp, &QApplication::aboutQt);
+    // Keep the platform quit shortcut and the existing safe close/cancel path.
+    auto *quit = new QShortcut(QKeySequence::Quit, this);
+    connect(quit, &QShortcut::activated, this, &QWidget::close);
     connect(browseButton, &QPushButton::clicked, this, &AstroZipWindow::browse);
     connect(startButton, &QPushButton::clicked, this, [this] { startJob(); });
     connect(cancelButton, &QPushButton::clicked, this, &AstroZipWindow::cancel);
@@ -214,12 +219,13 @@ AstroZipWindow::AstroZipWindow(QString executable, QWidget *parent)
     connect(&process, &QProcess::finished, this, &AstroZipWindow::finish);
     connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
-            append("\nERROR: " + process.errorString() + "\n");
+            append(uiText("error_line").arg(process.errorString()));
             finish(7, QProcess::CrashExit);
         }
     });
     ticker.setInterval(250);
     connect(&ticker, &QTimer::timeout, this, &AstroZipWindow::updateStatus);
+    setupLanguageSelector();
     updateControls();
 #ifdef Q_OS_WIN
     refreshMenuState();
@@ -256,6 +262,7 @@ void AstroZipWindow::updateControls() {
     startButton->setEnabled(!running);
     cancelButton->setEnabled(running && !cancelling);
     updateMenuButtons();
+    if (languageCombo) languageCombo->setEnabled(!running);
     if (!running) {
         status->clear();
         status->hide();
@@ -274,11 +281,11 @@ void AstroZipWindow::startJob(bool automatic) {
     if (running) return;
     const QFileInfo source(pathEdit->text());
     if (pathEdit->text().isEmpty() || !source.exists()) {
-        QMessageBox::warning(this, "AstroZip", "Choose an existing file or folder first.");
+        QMessageBox::warning(this, "AstroZip", uiText("choose_first"));
         return;
     }
     if (!QFileInfo(cli).isExecutable()) {
-        QMessageBox::warning(this, "AstroZip", "The bundled astrozip command-line program is missing or not executable.");
+        QMessageBox::warning(this, "AstroZip", uiText("missing_cli"));
         return;
     }
     const int op = operationCombo->currentIndex();
@@ -286,15 +293,15 @@ void AstroZipWindow::startJob(bool automatic) {
     if (automatic && cleanup) return; // Explorer cleanup actions must always wait for Start.
     preview = previewCheck->isChecked();
     if (!automatic && !cleanup && !preview && deleteCheck->isChecked() &&
-        QMessageBox::question(this, "AstroZip - source deletion",
-            op == 1 ? "After successful conversion, delete the source .az archives?"
-                    : "After successful conversion, delete the original source files?",
+        QMessageBox::question(this, uiText("delete_title"),
+            op == 1 ? uiText("delete_archives_question")
+                    : uiText("delete_originals_question"),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     reportPath.clear();
     if (cleanup) {
         QTemporaryFile temporary(QDir::tempPath() + "/AstroZip-cleanup-XXXXXX.log");
         if (!temporary.open()) {
-            QMessageBox::warning(this, "AstroZip", "Cannot create the complete cleanup log; no operation was started.");
+            QMessageBox::warning(this, "AstroZip", uiText("create_log_error"));
             return;
         }
         temporary.setAutoRemove(false);
@@ -304,7 +311,7 @@ void AstroZipWindow::startJob(bool automatic) {
         if (!report.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             QFile::remove(reportPath);
             reportPath.clear();
-            QMessageBox::warning(this, "AstroZip", "Cannot open the complete cleanup log; no operation was started.");
+            QMessageBox::warning(this, "AstroZip", uiText("open_log_error"));
             return;
         }
     }
@@ -342,10 +349,10 @@ void AstroZipWindow::startJob(bool automatic) {
     closeOnSuccess = autoCloseCheck->isChecked() && !preview;
     running = true;
     updateControls();
-    status->setText("Scanning / checking inputs...");
+    status->setText(uiText("scanning"));
     progress->setRange(0, 0);
     percentage->setText("...");
-    if (cleanup) append("Complete cleanup log: " + reportPath + "\n");
+    if (cleanup) append(uiText("complete_log").arg(reportPath));
     elapsed.start();
     ticker.start();
     process.setWorkingDirectory(QFileInfo(cli).absolutePath());
@@ -400,7 +407,7 @@ void AstroZipWindow::receive() {
     if (report.isOpen() && (report.write(bytes) != bytes.size() || !report.flush())) {
         reportFailed = true;
         report.close();
-        append("\nERROR: complete cleanup log could not be written. Cancelling safely.\n");
+        append(uiText("write_log_error"));
         cancel();
     }
     append(decoder(bytes));
@@ -420,7 +427,7 @@ void AstroZipWindow::receive() {
 
 void AstroZipWindow::ask(const QString &question) {
     if (cancelling) { process.write("n\n"); return; }
-    prompt = new QMessageBox(QMessageBox::Question, "AstroZip - confirmation required", question,
+    prompt = new QMessageBox(QMessageBox::Question, uiText("confirm_title"), uiText("engine_question").arg(question),
                             QMessageBox::Yes | QMessageBox::No, this);
     prompt->setDefaultButton(QMessageBox::No);
     prompt->setWindowModality(Qt::WindowModal);
@@ -430,7 +437,7 @@ void AstroZipWindow::ask(const QString &question) {
         if (process.state() != QProcess::NotRunning) {
             const bool yes = answer == QMessageBox::Yes && !cancelling;
             process.write(yes ? "y\n" : "n\n");
-            append(yes ? "\n[Answer: Yes]\n" : "\n[Answer: No]\n");
+            append(yes ? uiText("answer_yes") : uiText("answer_no"));
         }
     });
     prompt->open();
@@ -442,16 +449,16 @@ void AstroZipWindow::cancel() {
     if (prompt) prompt->done(QMessageBox::No);
     // Use the engine's existing event on Windows and SIGINT on POSIX, never forced termination.
     if (!cancellation.request(process.processId()) && process.state() == QProcess::Running)
-        append("\nWARNING: cancellation could not be delivered; waiting for the engine.\n");
+        append(uiText("cancel_error"));
     cancelButton->setEnabled(false);
     updateStatus();
 }
 
 void AstroZipWindow::updateStatus() {
     if (!running) return;
-    status->setText((cancelling ? QString("Cancelling safely... ") : QString("Working... ")) +
-        (total ? QString("%1 / %2 files; ").arg(completed).arg(total) : QString()) +
-        QString::number(elapsed.elapsed() / 1000) + " s elapsed");
+    status->setText((cancelling ? uiText("cancelling") : uiText("working")) +
+        (total ? uiText("file_count").arg(completed).arg(total) : QString()) +
+        uiText("elapsed").arg(elapsed.elapsed() / 1000));
 }
 
 void AstroZipWindow::finish(int code, QProcess::ExitStatus exitStatus) {
@@ -468,9 +475,12 @@ void AstroZipWindow::finish(int code, QProcess::ExitStatus exitStatus) {
     const bool success = exitStatus == QProcess::NormalExit && code == 0 && !cancelling && !reportFailed;
     running = false;
     updateControls();
-    const auto result = QString("%1; exit code %2; elapsed %3 s")
-        .arg(success ? "Completed successfully" : (cancelling ? "Cancelled" : "Operation failed"))
+    const auto result = QString(uiText("result"))
+        .arg(success ? uiText("success") : (cancelling ? uiText("cancelled") : uiText("failed")))
         .arg(code).arg(elapsed.elapsed() / 1000);
+    status->setProperty("resultKey", success ? "success" : (cancelling ? "cancelled" : "failed"));
+    status->setProperty("resultCode", code);
+    status->setProperty("resultSeconds", elapsed.elapsed() / 1000);
     status->setText(result);
     status->show();
     append("\n" + result + "\n");
@@ -479,9 +489,9 @@ void AstroZipWindow::finish(int code, QProcess::ExitStatus exitStatus) {
     else if (!total) { progress->setValue(0); percentage->setText("0.0%"); }
     if (cleanup) {
         if (summary.has_count && summary.ended)
-            append(QString("Retained / not processed: %1\n").arg(summary.retained));
-        else append("WARNING: cleanup summary is incomplete. Review the complete log.\n");
-        append("Complete cleanup log: " + reportPath + "\n");
+            append(QString(uiText("retained")).arg(summary.retained));
+        else append(uiText("summary_error"));
+        append(uiText("complete_log").arg(reportPath));
     }
     emit jobFinished(success ? 0 : (code ? code : 2));
     if (closeWhenDone || (success && closeOnSuccess && (!cleanup || summary.can_close())))
@@ -489,7 +499,7 @@ void AstroZipWindow::finish(int code, QProcess::ExitStatus exitStatus) {
 }
 
 void AstroZipWindow::saveLog() {
-    const auto path = QFileDialog::getSaveFileName(this, "Save log", "AstroZip.log", "Log files (*.log);;All files (*)");
+    const auto path = QFileDialog::getSaveFileName(this, uiText("save_log"), "AstroZip.log", uiText("log_filter"));
     if (path.isEmpty()) return;
     QSaveFile output(path);
     bool good = output.open(QIODevice::WriteOnly);
@@ -505,13 +515,13 @@ void AstroZipWindow::saveLog() {
         good = output.write(bytes) == bytes.size();
     }
     if (!good || !output.commit())
-        QMessageBox::warning(this, "AstroZip", "The log could not be saved.");
+        QMessageBox::warning(this, "AstroZip", uiText("save_error"));
 }
 
 void AstroZipWindow::closeEvent(QCloseEvent *event) {
     if (!running) { event->accept(); return; }
     event->ignore();
-    if (QMessageBox::question(this, "AstroZip", "Cancel safely and close after the operation stops?",
+    if (QMessageBox::question(this, "AstroZip", uiText("close_question"),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
         closeWhenDone = true;
         cancel();
@@ -539,13 +549,13 @@ void AstroZipWindow::changeShellMenu(bool install) {
     const auto directory = QCoreApplication::applicationDirPath();
     const auto script = QDir(directory).filePath("install_shell.ps1");
     if (!QFileInfo(script).isFile()) {
-        QMessageBox::warning(this, "AstroZip", "install_shell.ps1 is missing beside the GUI executable.");
+        QMessageBox::warning(this, "AstroZip", uiText("missing_installer"));
         return;
     }
     wchar_t systemDirectory[32768]{};
     const auto length = GetSystemDirectoryW(systemDirectory, 32768);
     if (!length || length >= 32768) {
-        QMessageBox::warning(this, "AstroZip", "Cannot locate Windows PowerShell.");
+        QMessageBox::warning(this, "AstroZip", uiText("missing_powershell"));
         return;
     }
     const auto powershell = std::wstring(systemDirectory) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
@@ -561,8 +571,7 @@ void AstroZipWindow::changeShellMenu(bool install) {
     execution.lpParameters = arguments.c_str();
     execution.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&execution)) {
-        QMessageBox::warning(this, "AstroZip", "Could not start the menu installer. Windows error " +
-                             QString::number(GetLastError()));
+        QMessageBox::warning(this, "AstroZip", uiText("installer_error").arg(GetLastError()));
         return;
     }
     if (execution.hProcess) CloseHandle(execution.hProcess);
@@ -587,14 +596,56 @@ void AstroZipWindow::refreshMenuState() {
     menuInstalled = result.installed;
     QString description;
     if (!menuStateKnown)
-        description = "Could not check Explorer menu registration (Windows error " +
-            QString::number(result.error) + "). You can install or remove it manually.";
+        description = uiText("menu_unknown").arg(result.error);
     else if (menuInstalled)
-        description = "AstroZip Explorer menu is registered for this user. Remove it before installing from another folder.";
+        description = uiText("menu_installed");
     else
-        description = "AstroZip Explorer menu is not registered for this user.";
+        description = uiText("menu_absent");
     installButton->setToolTip(description);
     removeButton->setToolTip(description);
     updateMenuButtons();
 #endif
+}
+
+void AstroZipWindow::setupLanguageSelector() {
+    languageCombo->addItem(uiText("system"), "system");
+    for (const auto &code : UiLanguage::supportedLanguages())
+        languageCombo->addItem(UiLanguage::instance().displayName(code), code);
+    connect(languageCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (!running && index >= 0) UiLanguage::instance().select(languageCombo->itemData(index).toString());
+    });
+    connect(&UiLanguage::instance(), &UiLanguage::languageChanged, this, &AstroZipWindow::retranslate);
+    retranslate();
+}
+
+void AstroZipWindow::retranslate() {
+    for (auto *object : findChildren<QObject *>()) {
+        const auto key = object->property("textKey").toByteArray();
+        if (key.isEmpty()) continue;
+        const auto text = uiText(key.constData());
+        if (auto *button = qobject_cast<QAbstractButton *>(object)) button->setText(text);
+        else if (auto *label = qobject_cast<QLabel *>(object)) label->setText(text);
+    }
+    for (auto *combo : {operationCombo, checkCombo, deleteCombo}) {
+        const QSignalBlocker blocker(combo);
+        for (int i = 0; i < combo->count(); ++i) {
+            const auto key = combo->itemData(i).toByteArray();
+            combo->setItemText(i, uiText(key.constData()));
+        }
+    }
+    pathEdit->setPlaceholderText(uiText("path_hint"));
+    autoCloseCheck->setToolTip(uiText("close_hint"));
+    {
+        const QSignalBlocker blocker(languageCombo);
+        languageCombo->setItemText(0, uiText("system"));
+        languageCombo->setCurrentIndex(languageCombo->findData(UiLanguage::instance().selection()));
+        languageCombo->setAccessibleName(uiText("language"));
+    }
+    if (running) updateStatus();
+    else if (!status->isHidden() && status->property("resultKey").isValid()) {
+        const auto key = status->property("resultKey").toByteArray();
+        status->setText(uiText("result").arg(uiText(key.constData()))
+            .arg(status->property("resultCode").toInt()).arg(status->property("resultSeconds").toLongLong()));
+    }
+    refreshMenuState();
 }
