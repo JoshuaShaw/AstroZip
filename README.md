@@ -4,7 +4,7 @@ Lossless, byte-preserving compression for astronomical images and recordings.
 
 **Software:** 1.4.0-dev · **Archive format:** AZ 1.2 · **Language:** C++20
 
-[中文说明](README.zh-CN.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[中文说明](README.zh-CN.md) · [Developer SDK](sdk/README.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 The **Windows / macOS / Linux GUI now shares one Qt Widgets implementation**.
 See [README-Desktop.md](README-Desktop.md) for developer setup, runtime packaging
@@ -44,6 +44,34 @@ these downloads. There is no Intel Mac or ARM Linux binary yet. See the
 Linux is not a universal bundle. Releases remain previews. Source deletion is
 on by default; uncheck it in the GUI or use `--keep` in the CLI.
 
+## Developer SDK — 1.0 preview
+
+Add `.az` support to another application with the **AstroZip Codec SDK**.
+The C-compatible API wraps the existing C++ engine, requires no Qt and does not
+launch the CLI. Build from source or use a prebuilt shared library:
+
+- [SDK 1.0.0 preview downloads — Windows x64, Linux x64 and macOS Apple Silicon](https://github.com/JoshuaShaw/AstroZip/releases/tag/sdk-v1.0.0)
+- [SDK guide, API contract and C/Python examples](sdk/README.md)
+- [Public C header](sdk/include/astrozip.h) · [中文接入说明](docs/SDK.zh-CN.md)
+
+The SDK provides file compression, decompression, Full verification and archive
+metadata inspection. **SDK inputs are always retained and existing outputs are
+never overwritten**; its policy differs from the desktop/CLI conversion default.
+The first SDK exposes file-level operations, not streaming or random access.
+SDK source is MIT licensed; dependencies retain their own licenses. ABI 1 and
+SDK versions are independent of the desktop version and AZ 1.2 archive format.
+
+For an installed SDK, point `CMAKE_PREFIX_PATH` to its extracted root:
+
+```cmake
+find_package(AstroZipCodec 1 CONFIG REQUIRED)
+target_link_libraries(your_app PRIVATE AstroZip::Codec)
+```
+
+For source integration use the complete project tree; the SDK guide documents
+`add_subdirectory`, dependencies and runtime deployment. SDK downloads are
+separate from the ordinary GUI/CLI application packages.
+
 ## Windows interface
 
 **Downloaded the Windows ZIP? Start with the [Windows installation and quick-start guide](README-Windows.md)** ([中文](README-Windows.zh-CN.md)). It covers menu installation/removal, the six right-click actions, moving/updating the app and default source deletion.
@@ -63,15 +91,6 @@ certificate; see the guide before installing. The GUI closes for package registr
 See the [Windows GUI guide](docs/Windows-GUI.md)
 for build, cancellation, logging and limitations.
 
-## Embed AstroZip in another application
-
-A Qt-free SDK exposes a versioned C ABI over the existing C++ engine. It supports
-file compression, decompression, Full verification and metadata inspection, with
-UTF-8 paths, caller-owned errors, retained inputs and no-overwrite publication.
-Use `AstroZip::Codec` through source integration or an installed CMake package.
-See [SDK documentation and C/Python examples](sdk/README.md).
-Separate Windows/Linux/macOS binary SDK artifacts are produced by CI; ordinary
-desktop downloads do not include the SDK and are unchanged by SDK installation.
 
 ## Build from source
 

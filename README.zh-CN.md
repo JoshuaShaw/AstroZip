@@ -15,6 +15,23 @@ macOS Apple Silicon ARM64、Ubuntu 24.04 x64 的 GUI 和命令行预编译包，
 详见 [中文下载与更新说明](docs/Download.zh-CN.md)。暂无 Intel Mac 或 ARM Linux 包。
 Mac 未做 Apple 公证；Linux 需要系统运行库，不是通用免依赖包。
 
+## 开发者 SDK（1.0 预览版）
+
+其他软件可通过 **AstroZip Codec SDK** 加入 `.az` 支持。提供兼容 C 的接口，
+内部复用现有 C++ 引擎，不依赖 Qt，也不启动命令行程序。支持源码集成和预编译共享库。
+
+- [SDK 1.0.0 下载：Windows x64／Linux x64／macOS Apple Silicon](https://github.com/JoshuaShaw/AstroZip/releases/tag/sdk-v1.0.0)
+- [中文接入说明](docs/SDK.zh-CN.md) · [英文文档与 C/Python 示例](sdk/README.md)
+- [公开 C 头文件](sdk/include/astrozip.h)
+
+支持文件压缩、解压、Full 校验与归档信息查询。**SDK 始终保留输入文件，拒绝覆盖已有
+输出**，与桌面／命令行转换的默认删除策略不同。第一版为文件级接口，暂不提供流式或
+随机访问。源码采用 MIT 授权，依赖保留各自许可证；SDK 与桌面应用分别管理版本。
+
+预编译 SDK 解压后，将其根目录加入 `CMAKE_PREFIX_PATH`，通过
+`find_package(AstroZipCodec 1 CONFIG REQUIRED)` 和 `AstroZip::Codec` 接入。
+SDK 下载包与普通 GUI／命令行应用下载包分开提供。
+
 **下载 Windows 版本后，请先阅读 [Windows 安装与使用说明](README-Windows.zh-CN.md)**（[English](README-Windows.md)）。包含右键菜单安装／删除、六个操作、目录移动、更新卸载及默认删除源文件的说明。
 
 Windows 图形界面：编译后运行 `build\Release\astrozip_gui.exe`。支持选择或拖入文件／目录、压缩解压、进度、取消以及安装右键菜单。默认勾选删除源文件；需要保留时取消勾选。详见 [Windows 界面说明](docs/Windows-GUI.zh-CN.md)。
@@ -48,9 +65,3 @@ ctest --test-dir build-qt -C Release --output-on-failure
 压缩后的强制 Full 校验现使用共享线程池。解压可指定 --writer=stream|native，默认 stream；解压 --reader 默认 native-sequential。原生写入同样必须同步、关闭和完整回读校验后才发布输出。
 
 硬件利用对照见 [Hardware-Feed.zh-CN.md](docs/Hardware-Feed.zh-CN.md)。--profile 额外显示线程池占用、队列峰值和进程平均使用的CPU核数。--crc=portable 可用于对照校验耗时，默认auto在支持SSE4.2的x86/x64上使用CRC32C指令，其它平台保留相同结果的软件实现。
-
-## 给其他软件开发者的 SDK
-
-新增不依赖 Qt 的 C ABI，可从源码或预编译库接入。提供文件压缩、解压、Full 校验及
-归档信息查询；默认保留输入，拒绝覆盖已有输出。支持 CMake 的 `AstroZip::Codec`。
-详见 [SDK 接入说明](docs/SDK.zh-CN.md) 与 [C/Python 示例](sdk/README.md)。
