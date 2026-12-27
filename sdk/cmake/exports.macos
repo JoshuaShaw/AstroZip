@@ -1,0 +1,7 @@
+_astrozip_sdk_abi_version
+_astrozip_sdk_version
+_astrozip_options_init
+_astrozip_compress_file
+_astrozip_decompress_file
+_astrozip_verify_file
+_astrozip_get_archive_info

@@ -48,3 +48,9 @@ ctest --test-dir build-qt -C Release --output-on-failure
 压缩后的强制 Full 校验现使用共享线程池。解压可指定 --writer=stream|native，默认 stream；解压 --reader 默认 native-sequential。原生写入同样必须同步、关闭和完整回读校验后才发布输出。
 
 硬件利用对照见 [Hardware-Feed.zh-CN.md](docs/Hardware-Feed.zh-CN.md)。--profile 额外显示线程池占用、队列峰值和进程平均使用的CPU核数。--crc=portable 可用于对照校验耗时，默认auto在支持SSE4.2的x86/x64上使用CRC32C指令，其它平台保留相同结果的软件实现。
+
+## 给其他软件开发者的 SDK
+
+新增不依赖 Qt 的 C ABI，可从源码或预编译库接入。提供文件压缩、解压、Full 校验及
+归档信息查询；默认保留输入，拒绝覆盖已有输出。支持 CMake 的 `AstroZip::Codec`。
+详见 [SDK 接入说明](docs/SDK.zh-CN.md) 与 [C/Python 示例](sdk/README.md)。

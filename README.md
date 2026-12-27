@@ -63,6 +63,16 @@ certificate; see the guide before installing. The GUI closes for package registr
 See the [Windows GUI guide](docs/Windows-GUI.md)
 for build, cancellation, logging and limitations.
 
+## Embed AstroZip in another application
+
+A Qt-free SDK exposes a versioned C ABI over the existing C++ engine. It supports
+file compression, decompression, Full verification and metadata inspection, with
+UTF-8 paths, caller-owned errors, retained inputs and no-overwrite publication.
+Use `AstroZip::Codec` through source integration or an installed CMake package.
+See [SDK documentation and C/Python examples](sdk/README.md).
+Separate Windows/Linux/macOS binary SDK artifacts are produced by CI; ordinary
+desktop downloads do not include the SDK and are unchanged by SDK installation.
+
 ## Build from source
 
 ### Requirements

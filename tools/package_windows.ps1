@@ -315,7 +315,7 @@ https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
     if (-not $installed_records.Count) { throw 'No installed x64-windows-static version records found.' }
     write_utf8 (Join-Path $binary_stage 'DEPENDENCY-VERSIONS.txt') ($installed_records -join "`r`n`r`n")
     write_utf8 (Join-Path $binary_stage 'RUNTIME-DEPENDENCIES.txt') ($dependency_report -join "`r`n")
-    foreach ($directory in @('src','tests','tools','docs','assets','licenses','packaging','.github')) {
+    foreach ($directory in @('src','sdk','tests','tools','docs','assets','licenses','packaging','.github')) {
         $source = Join-Path $project_dir $directory
         if (Test-Path -LiteralPath $source -PathType Container) {
             copy_source_tree $source (Join-Path $source_stage $directory)

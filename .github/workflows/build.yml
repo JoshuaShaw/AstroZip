@@ -126,6 +126,17 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure
           python tests/release_packages.py
 
+      - name: Package standalone C SDK and test relocated round trip
+        shell: bash
+        run: python tools/package_sdk.py --build build --triplet "${{ matrix.triplet }}"
+
+      - name: Upload SDK for developers
+        uses: actions/upload-artifact@v7
+        with:
+          name: AstroZip-SDK-${{ matrix.triplet }}
+          path: build/sdk_packages/*
+          if-no-files-found: error
+
       - name: Stage executable
         run: cmake --install build --prefix stage --config Release
 

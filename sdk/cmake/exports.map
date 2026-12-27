@@ -1,0 +1,4 @@
+{
+    global: astrozip_*;
+    local: *;
+};
